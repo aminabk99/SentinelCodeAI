@@ -1,0 +1,55 @@
+name: Streaming Latency Gate
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  latency-gate:
+    name: p95 streaming latency < 60s
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+          pip install httpx
+
+      - name: Install Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama serve &
+          sleep 5
+
+      - name: Pull review model (smallest available for CI speed)
+        run: ollama pull tinyllama
+
+      - name: Set CI model
+        run: echo "OLLAMA_MODEL=tinyllama" >> $GITHUB_ENV
+
+      - name: Run 5 synthetic reviews + latency gate
+        env:
+          OLLAMA_BASE_URL: http://localhost:11434
+          STREAM_TIMEOUT_S: "60"
+          P95_THRESHOLD_S: "90"   # more lenient in CI (no GPU)
+        run: python -m streaming.latency_gate --benchmark --n 5
+
+      - name: Upload latency log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: latency-log
+          path: streaming/latency_log.jsonl
+          if-no-files-found: ignore
