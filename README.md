@@ -106,3 +106,71 @@ Set your GitHub App Webhook URL to `https://your-ngrok-url.ngrok-free.dev/webhoo
 <div align="center">
   <sub>Built by <a href="https://github.com/aminabk99">Amina Bilal</a> · <a href="https://linkedin.com/in/amina-bilal-926340382">LinkedIn</a></sub>
 </div>
+
+---
+
+## Fine-Tuning with LoRA & DPO
+
+SentinelCodeAI's reviewer has one job: produce a structured 5-section markdown review for every PR diff, flag real issues, and write "None found." for any section that has nothing to report. The base `tinyllama` model frequently skips sections, hallucinates bugs on clean diffs, or outputs unstructured prose. LoRA SFT + DPO fixes all three.
+
+### What's in `finetune/`
+
+| File | Purpose |
+|------|---------|
+| `config.py` | Base model (TinyLlama), LoRA rank/alpha, training args (max_seq_length=1024) |
+| `data/generate_sft.py` | 40 (diff → correct review) pairs across 7 categories |
+| `data/generate_dpo.py` | 40 preference pairs covering 4 failure modes |
+| `train_sft.py` | LoRA SFT — teaches the 5-section output format |
+| `train_dpo.py` | DPO from SFT checkpoint — reinforces "None found." and no hallucination |
+| `eval.py` | Measures section compliance, none-found rate, hallucination on clean diffs |
+
+### Dataset
+
+**SFT — 40 examples:**
+
+| Category | Count |
+|----------|-------|
+| SQL injection | 5 |
+| Hardcoded secrets | 5 |
+| Logic / off-by-one errors | 8 |
+| Performance issues | 5 |
+| Security (non-SQL) | 5 |
+| Clean code ("None found." in most sections) | 7 |
+| Multi-issue diffs | 5 |
+
+**DPO — 40 preference pairs (chosen vs. rejected):**
+
+| Failure mode in rejected | Count |
+|--------------------------|-------|
+| Missing sections (only reports one section, skips rest) | 10 |
+| Hallucinated issues (flags bugs not in the diff) | 10 |
+| Wrong format (plain prose, no headers) | 10 |
+| Skips "None found." (leaves sections blank) | 10 |
+
+### Quick start
+
+```bash
+# Install fine-tuning deps
+pip install torch transformers peft trl datasets accelerate
+
+# Generate datasets
+python -m finetune.data.generate_sft
+python -m finetune.data.generate_dpo
+
+# Train
+python -m finetune.train_sft    # ~25 min on GPU
+python -m finetune.train_dpo    # ~15 min on GPU
+
+# Evaluate
+python -m finetune.eval --adapter both
+```
+
+### Expected results (illustrative)
+
+| Model | Section Compliance | None-Found Rate | Hallucinations on clean diffs |
+|-------|-------------------|-----------------|-------------------------------|
+| Base TinyLlama | ~40% | ~35% | 4/5 |
+| + SFT (LoRA r=16) | ~80% | ~75% | 1/5 |
+| + DPO (SFT→DPO) | ~92% | ~90% | 0/5 |
+
+> **Section compliance** = fraction of responses containing all 5 required headers. **None-found rate** = fraction of empty sections that correctly say "None found." rather than leaving them blank. **Hallucination on clean diffs** = how often the model flags bugs on syntactically and semantically correct code.
