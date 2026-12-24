@@ -11,7 +11,7 @@ No API key. No cloud. No cost.
 ![Ollama](https://img.shields.io/badge/Ollama-qwen2.5--coder:7b-black?style=for-the-badge)
 ![GitHub](https://img.shields.io/badge/GitHub-App-181717?style=for-the-badge&logo=github&logoColor=white)
 
-<img width="800" alt="SentinelCodeAI demo" src="https://raw.githubusercontent.com/aminabk99/SentinelCodeAI/master/SentinelCodeAI_Photo.png"/>
+<img width="800" alt="SentinelCodeAI demo" src="https://raw.githubusercontent.com/aminabk99/SentinelCodeAI/master/SentinelCodeAI%20Photo.png"/>
 
 </div>
 
@@ -202,7 +202,9 @@ python -m finetune.eval --adapter both
 
 ## Real-Time Streaming & Multimodal Review (Project 5)
 
-SentinelCodeAI's webhook handler now supports **streaming inference** and **multimodal input** (code diff + CI screenshot).
+The `streaming/` folder contains an experimental router for **streaming inference** and **multimodal input** (code diff + CI screenshot).
+
+> **Status:** this router is not connected to `main.py` yet, so the `/stream/*` endpoints below are not available in the running app and the webhook does not use them.
 
 ### Architecture
 
