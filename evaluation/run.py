@@ -1,0 +1,116 @@
+# evaluation/run.py
+"""Measure what the reviewer catches, misses and wrongly flags.
+
+Every case is reviewed twice: once as a pull request that adds a bug, and once
+as the correct version of the same change. Flagging both is not a catch worth
+much, so the report counts them separately.
+
+    python -m evaluation.run planted --out results.json
+    python -m evaluation.run real --bugsinpy path/to/BugsInPy --out results.json
+    python -m evaluation.run report results-*.json
+
+Needs a running Ollama. The model is OLLAMA_MODEL.
+"""
+
+import argparse
+import difflib
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+from evaluation import real_bugs
+from evaluation.planted import CASES
+from guards import map_added_lines
+from pipeline import analyze
+from reviewer import MODEL
+
+BLOCKING = ("critical", "high")
+
+
+def _diff(path: str, before: str, after: str) -> str:
+    old, new = before.splitlines(keepends=True), after.splitlines(keepends=True)
+    body = "".join(difflib.unified_diff(old, new, f"a/{path}" if before else "/dev/null", f"b/{path}"))
+    return f"diff --git a/{path} b/{path}\n{body}"
+
+
+def planted_cases():
+    for c in CASES:
+        head = c.before + c.code.split("@@")[0]
+        first = head.count("\n") + 1
+        lines = range(first - 1, first + c.bug.count("\n") + 2)     # one line of slack
+        buggy, fixed = (_diff(c.path, c.before, c.before + c.code.replace("@@", x)) for x in (c.bug, c.fix))
+        yield c.id, buggy, fixed, set(lines), c.words
+
+
+def real_cases(root: Path):
+    for case_id, buggy, fixed in real_bugs.load(root):
+        lines = set().union(*map_added_lines(buggy).values())
+        yield case_id, buggy, fixed, lines, None
+
+
+def _review(diff: str) -> dict:
+    start = time.time()
+    review = analyze(diff)
+    return {"seconds": round(time.time() - start, 1), "complete": review["complete"],
+            "summary": review["summary"], "findings": review["findings"], "dropped": review["dropped"]}
+
+
+def evaluate(cases) -> list[dict]:
+    results = []
+    for case_id, buggy, fixed, lines, words in cases:
+        bug, ok = _review(buggy), _review(fixed)
+        hits = [f for f in bug["findings"] if f["line"] in lines and
+                (words is None or re.search(words, f"{f['title']} {f['detail']} {f['suggestion']}", re.I))]
+        results.append({
+            "id": case_id, "bug": bug, "fixed": ok,
+            "caught": bool(hits),
+            "blocked": any(f["severity"] in BLOCKING for f in hits),
+            "false_alarm": any(f["severity"] in BLOCKING for f in ok["findings"]),
+            "commented_on_fixed": bool(ok["findings"]),
+        })
+        r = results[-1]
+        print(f"{case_id:24} caught={r['caught']!s:5} blocked={r['blocked']!s:5} "
+              f"false_alarm={r['false_alarm']!s:5} {bug['seconds']}s {ok['seconds']}s", flush=True)
+    return results
+
+
+def report(paths: list[str]) -> str:
+    rows = ["| Bugs | Model | Caught | Failed the check | Fixed version wrongly failed | Fixed version got any comment | Not reviewed | Median time |",
+            "|---|---|---|---|---|---|---|---|"]
+    for path in paths:
+        data = json.loads(Path(path).read_text())
+        rs, n = data["results"], len(data["results"])
+        reviews = [x for r in rs for x in (r["bug"], r["fixed"])]
+        times = sorted(x["seconds"] for x in reviews)
+        cells = [f"{sum(r[k] for r in rs)} of {n}" for k in ("caught", "blocked", "false_alarm", "commented_on_fixed")]
+        failed = sum(not x["complete"] for x in reviews)
+        rows.append(f"| {data['set']} | {data['model']} | " + " | ".join(cells)
+                    + f" | {failed} of {len(reviews)} | {times[len(times) // 2]:.0f}s |")
+    return "\n".join(rows)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("what", choices=("planted", "real", "report"))
+    parser.add_argument("files", nargs="*")
+    parser.add_argument("--bugsinpy", type=Path)
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    if args.what == "report":
+        print(report(args.files))
+        return 0
+    if args.what == "real" and not args.bugsinpy:
+        parser.error("real needs --bugsinpy, the path to a clone of soarsmu/BugsInPy")
+    if not args.out:
+        parser.error("--out is required")
+    cases = planted_cases() if args.what == "planted" else real_cases(args.bugsinpy)
+    data = {"set": args.what, "model": MODEL, "results": evaluate(cases)}
+    args.out.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+    print(report([args.out]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

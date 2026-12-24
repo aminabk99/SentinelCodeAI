@@ -5,62 +5,88 @@ import requests
 
 log = logging.getLogger("sentinel.github")
 _API = "https://api.github.com"
+_TIMEOUT = 30
+_MARKER = "<!-- sentinelcodeai -->"    # how we recognise our own comments
+
+
+def _headers(token: str, accept: str = "application/vnd.github+json") -> dict:
+    return {"Authorization": f"Bearer {token}", "Accept": accept}
+
+
+def _list_all(url: str, token: str) -> list[dict]:
+    items, page = [], 1
+    while True:
+        r = requests.get(url, params={"per_page": 100, "page": page},
+                         headers=_headers(token), timeout=_TIMEOUT)
+        r.raise_for_status()
+        batch = r.json()
+        items += batch
+        if len(batch) < 100:
+            return items
+        page += 1
+
+
+def _is_ours(comment: dict) -> bool:
+    """Our marker, posted by a bot. A person could copy the marker into a comment."""
+    return _MARKER in (comment.get("body") or "") and comment["user"]["type"] == "Bot"
 
 
 def get_pr_diff(owner: str, repo: str, pr_number: int, token: str) -> str:
     """Fetch the raw unified diff of a pull request."""
     url = f"{_API}/repos/{owner}/{repo}/pulls/{pr_number}"
-    r = requests.get(url, headers={
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github.diff",
-    })
+    r = requests.get(url, headers=_headers(token, "application/vnd.github.diff"), timeout=_TIMEOUT)
     r.raise_for_status()
     return r.text
 
 
-def post_pr_comment(owner: str, repo: str, pr_number: int, body: str, token: str):
-    """Post a plain issue-level comment on the PR (summary / fallback)."""
-    url = f"{_API}/repos/{owner}/{repo}/issues/{pr_number}/comments"
-    r = requests.post(url, json={"body": body}, headers={
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-    })
-    r.raise_for_status()
-    return r.json()
+def upsert_summary_comment(owner: str, repo: str, pr_number: int, body: str, token: str) -> bool:
+    """Keep one summary comment per PR, updated on every push.
 
-
-def post_review(owner, repo, pr_number, commit_sha, summary, findings, token) -> bool:
-    """Post a single review with inline comments anchored to changed lines.
-
-    Returns True on success. On failure (e.g. a line isn't part of the diff,
-    or the app lacks permission) returns False so the caller can fall back to a
-    plain summary comment -- the PR is never left without feedback.
+    Returns False if we may not comment, as for a pull request from a fork,
+    where GitHub gives workflows a read-only token.
     """
-    comments = []
-    for f in findings:
-        if not f.get("line") or not f.get("file"):
-            continue
-        body = f"{_badge(f['severity'])} **{f['title']}**\n\n{f['detail']}"
-        if f.get("suggestion"):
-            body += f"\n\n**Suggested fix:** {f['suggestion']}"
-        comments.append({
-            "path": f["file"],
-            "line": int(f["line"]),
-            "side": "RIGHT",
-            "body": body,
-        })
-
-    url = f"{_API}/repos/{owner}/{repo}/pulls/{pr_number}/reviews"
-    payload = {"commit_id": commit_sha, "body": summary, "event": "COMMENT", "comments": comments}
+    base = f"{_API}/repos/{owner}/{repo}/issues"
+    # GitHub refuses a comment over 65,536 characters.
+    payload = {"body": f"{_MARKER}\n{body[:60_000]}"}
     try:
-        r = requests.post(url, json=payload, headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-        })
+        ours = [c for c in _list_all(f"{base}/{pr_number}/comments", token) if _is_ours(c)]
+        if ours:
+            r = requests.patch(f"{base}/comments/{ours[0]['id']}", json=payload,
+                               headers=_headers(token), timeout=_TIMEOUT)
+        else:
+            r = requests.post(f"{base}/{pr_number}/comments", json=payload,
+                              headers=_headers(token), timeout=_TIMEOUT)
         r.raise_for_status()
         return True
-    except Exception as e:
-        log.warning("Inline review failed (%s); will fall back to a summary comment.", e)
+    except requests.RequestException as e:
+        log.warning("Summary comment not posted: %s", e)
+        return False
+
+
+def post_inline_comments(owner, repo, pr_number, commit_sha, findings, token) -> bool:
+    """Comment on the changed lines, except lines we already commented on.
+
+    Best effort: the summary comment already lists every finding.
+    """
+    url = f"{_API}/repos/{owner}/{repo}/pulls/{pr_number}"
+    try:
+        done = {(c["path"], c.get("line")) for c in _list_all(f"{url}/comments", token) if _is_ours(c)}
+        comments = []
+        for f in findings:
+            if (f["file"], f["line"]) in done:
+                continue
+            body = f"{_MARKER}\n{_badge(f['severity'])} **{f['title']}**\n\n{f['detail']}"
+            if f.get("suggestion"):
+                body += f"\n\n**Suggested fix:** {f['suggestion']}"
+            comments.append({"path": f["file"], "line": f["line"], "side": "RIGHT", "body": body})
+        if not comments:
+            return True
+        payload = {"commit_id": commit_sha, "event": "COMMENT", "comments": comments}
+        r = requests.post(f"{url}/reviews", json=payload, headers=_headers(token), timeout=_TIMEOUT)
+        r.raise_for_status()
+        return True
+    except requests.RequestException as e:
+        log.warning("Inline comments not posted: %s", e)
         return False
 
 
@@ -76,13 +102,10 @@ def create_check_run(owner, repo, head_sha, conclusion, title, summary, token) -
         "head_sha": head_sha,
         "status": "completed",
         "conclusion": conclusion,     # success | neutral | failure
-        "output": {"title": title, "summary": summary},
+        "output": {"title": title, "summary": summary[:60_000]},
     }
     try:
-        r = requests.post(url, json=payload, headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-        })
+        r = requests.post(url, json=payload, headers=_headers(token), timeout=_TIMEOUT)
         r.raise_for_status()
         return True
     except Exception as e:
@@ -90,19 +113,22 @@ def create_check_run(owner, repo, head_sha, conclusion, title, summary, token) -
         return False
 
 
-def check_conclusion(findings, complete: bool = True) -> tuple[str, str]:
+_SEVERITIES = ("low", "medium", "high", "critical")
+
+
+def check_conclusion(findings, complete: bool = True, fail_on: str = "high") -> tuple[str, str]:
     """Map findings to a GitHub check conclusion + human title.
 
     An incomplete review can never pass: "nothing found" only means something
     if the whole diff was actually read.
     """
-    sevs = {f.get("severity") for f in findings}
-    if sevs & {"critical", "high"}:
-        n = sum(1 for f in findings if f.get("severity") in ("critical", "high"))
+    blocking = () if fail_on == "never" else _SEVERITIES[_SEVERITIES.index(fail_on):]
+    n = sum(1 for f in findings if f.get("severity") in blocking)
+    if n:
         return "failure", f"{n} blocking issue(s) found"
     if not complete:
         return "failure", "Review could not be completed"
-    if "medium" in sevs:
+    if any(f.get("severity") != "low" for f in findings):
         return "neutral", "Non-blocking issues found"
     return "success", "No blocking issues"
 

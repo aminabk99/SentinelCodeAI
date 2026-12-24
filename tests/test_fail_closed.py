@@ -7,8 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
+import pipeline
 import reviewer
-from github_client import check_conclusion, post_review
+from github_client import check_conclusion
 from guards import filter_findings, map_added_lines
 from tests.conftest import SAMPLE_DIFF
 
@@ -28,9 +29,9 @@ def github(monkeypatch):
     posted = {"checks": [], "comments": [], "diff": SAMPLE_DIFF}
     monkeypatch.setattr(main, "WEBHOOK_SECRET", SECRET)
     monkeypatch.setattr(main, "get_installation_token", lambda _id: "token")
-    monkeypatch.setattr(main, "get_pr_diff", lambda *a: posted["diff"])
-    monkeypatch.setattr(main, "post_pr_comment", lambda o, r, n, body, t: posted["comments"].append(body))
-    monkeypatch.setattr(main, "post_review", lambda *a: False)
+    monkeypatch.setattr(pipeline, "get_pr_diff", lambda *a: posted["diff"])
+    monkeypatch.setattr(pipeline, "upsert_summary_comment", lambda o, r, n, body, t: posted["comments"].append(body))
+    monkeypatch.setattr(pipeline, "post_inline_comments", lambda *a: False)
     monkeypatch.setattr(main, "create_check_run",
                         lambda o, r, sha, conclusion, title, summary, t: posted["checks"].append(conclusion))
     return posted
@@ -70,7 +71,7 @@ def test_crash_fails_the_check(github, monkeypatch):
     def broken(*args):
         raise RuntimeError("github is down")
 
-    monkeypatch.setattr(main, "get_pr_diff", broken)
+    monkeypatch.setattr(pipeline, "get_pr_diff", broken)
     _send()
     assert github["checks"] == ["failure"]
 
@@ -114,21 +115,6 @@ def test_oversized_diffs_are_incomplete(monkeypatch):
 def test_blocking_findings_win_over_incomplete():
     assert check_conclusion([{"severity": "high"}], complete=False)[1] == "1 blocking issue(s) found"
     assert check_conclusion([{"severity": "medium"}], complete=False)[0] == "failure"
-
-
-def test_inline_comment_uses_the_real_path(monkeypatch):
-    diff = _file_diff("backend/app.py", 3)
-    kept, _ = filter_findings([
-        {"file": "app.py", "line": 2, "severity": "high", "title": "t", "detail": "d"}], diff)
-    sent = {}
-
-    class Ok:
-        def raise_for_status(self):
-            pass
-
-    monkeypatch.setattr("github_client.requests.post", lambda url, json, headers: sent.update(json) or Ok())
-    assert post_review("o", "r", 1, "sha", "s", kept, "t")
-    assert sent["comments"][0]["path"] == "backend/app.py"
 
 
 def test_ambiguous_file_name_is_dropped():
