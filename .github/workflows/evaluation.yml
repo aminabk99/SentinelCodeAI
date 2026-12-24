@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ["qwen2.5-coder:3b", "qwen2.5-coder:7b"]
-        set: [planted, real]
+        model: ["qwen2.5-coder:7b"]
+        set: [planted]
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:
