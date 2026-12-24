@@ -45,7 +45,7 @@ Open a pull request and the review appears on it. A small change takes 2 to 3 mi
 |---|---|---|
 | `model` | `qwen2.5-coder:7b` | Any [Ollama model](https://ollama.com/library) that fits the runner |
 | `ignore` | nothing | Files to leave out, as patterns separated by spaces. The review lists them |
-| `fail-on` | `high` | Lowest severity that fails the check: `critical`, `high`, `medium`, `low` or `never` |
+| `fail-on` | `critical` | Lowest severity that fails the check: `critical`, `high`, `medium`, `low` or `never` |
 
 For example, to get comments that never block a merge:
 
@@ -63,15 +63,18 @@ To run it on your own hardware, see [running it as a GitHub App](docs/self-hosti
 
 Useful as a second pair of eyes, not as a replacement for a reviewer. It was tested on 58 bugs and shown each one twice: once as a change that adds the bug, and once as the correct version of the same change.
 
-| `qwen2.5-coder:7b` | Described the bug | Failed the check for it | Wrongly failed the correct version |
-|---|---|---|---|
-| 24 small planted bugs in Python, JavaScript, TypeScript, Java, Go and SQL | 20 | 12 | 5 |
-| 34 real bugs from projects such as pandas, FastAPI and Scrapy | 21 | 13 | 5 |
+| `qwen2.5-coder:7b` | 24 small planted bugs (Python, JavaScript, TypeScript, Java, Go, SQL) | 34 real bugs (pandas, FastAPI, Scrapy and others) |
+|---|---|---|
+| Described the bug in a comment | 20 | 21 |
+| Failed the check for it, with `fail-on: critical` (default) | 5 | 0 |
+| Wrongly failed the correct version | 0 | 0 |
+| Failed the check for it, with `fail-on: high` | 15 | 13 |
+| Wrongly failed the correct version | 5 | 5 |
 
 - **It is best at** injection, disabled TLS checks, unsafe deserialization, division by zero and removed error handling.
 - **It misses** bugs that need reasoning about the logic, such as a missing `await`, an off-by-one loop or methods that call each other forever.
-- **About 1 in 6 correct changes failed the check.** If that is too many for you, set `fail-on: critical` or `never`.
-- The smaller `qwen2.5-coder:3b` is two to three times faster but wrongly failed 30 of the 58 correct versions, so it isn't recommended.
+- **The comments are the point, not the check.** By default the check fails only for critical findings, such as an SQL injection. With `fail-on: high` it catches more, but wrongly failed about 1 in 6 small, correct changes. Large ones fare worse: it reported eight false "hardcoded token" problems in [this project's own tests](https://github.com/aminabk99/SentinelCodeAI/pull/1).
+- The smaller `qwen2.5-coder:3b` is two to three times faster but called something high or critical in 30 of the 58 correct versions, so it isn't recommended.
 
 How to read these numbers: the real bugs come from [BugsInPy](https://github.com/soarsmu/BugsInPy), chosen by a fixed rule, and are recreated by undoing the commit that fixed them. The diff therefore shows the good code being removed, which makes them easier to spot than in real life. The model may also have seen these projects in training. Whether a comment described a real bug was judged by Claude, an AI model, and [every verdict is listed](evaluation/results/real-7b-judged.md). The planted bugs are scored by a word list. The raw answers are in [`evaluation/results`](evaluation/results).
 

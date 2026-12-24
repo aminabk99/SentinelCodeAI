@@ -43,7 +43,7 @@ def analyze(diff: str, ignore: tuple[str, ...] = ()) -> dict:
 
 
 def review_pull_request(owner: str, repo: str, number: int, head_sha: str, token: str,
-                        where: str = "this machine", fail_on: str = "high",
+                        where: str = "this machine", fail_on: str = "critical",
                         ignore: tuple[str, ...] = ()) -> Result:
     review = analyze(get_pr_diff(owner, repo, number, token), ignore)
     findings, injections = review["findings"], review["injections"]

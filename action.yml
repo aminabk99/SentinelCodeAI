@@ -11,7 +11,7 @@ inputs:
     default: qwen2.5-coder:7b
   fail-on:
     description: "Lowest severity that fails the check: critical, high, medium, low, or never. An incomplete review always fails."
-    default: high
+    default: critical
   ignore:
     description: Files to leave out, as patterns separated by spaces or new lines. The review lists them.
     default: ""

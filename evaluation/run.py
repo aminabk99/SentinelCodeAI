@@ -26,7 +26,7 @@ from guards import map_added_lines
 from pipeline import analyze
 from reviewer import MODEL, is_minor
 
-BLOCKING = ("critical", "high")     # the default fail-on
+BLOCKING = ("critical", "high")     # what fails the check with fail-on: high
 
 
 def _diff(path: str, before: str, after: str) -> str:
