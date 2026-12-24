@@ -34,7 +34,8 @@ def main() -> int:
     try:
         result = review_pull_request(owner, repo, pr["number"], pr["head"]["sha"],
                                      os.environ["GITHUB_TOKEN"], where="a GitHub Actions runner",
-                                     fail_on=fail_on)
+                                     fail_on=fail_on,
+                                     ignore=tuple(os.getenv("SENTINEL_IGNORE", "").split()))
     except requests.RequestException as e:
         print(f"::error::The review could not be completed: {e}")
         return 1

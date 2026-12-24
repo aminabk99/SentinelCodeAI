@@ -16,7 +16,7 @@ from github_client import (
     upsert_summary_comment,
 )
 from guards import detect_injection, filter_findings
-from reviewer import confirm, render_markdown, review_diff, skip_generated_files
+from reviewer import confirm, is_minor, render_markdown, review_diff, skip_files
 
 log = logging.getLogger("sentinel")
 
@@ -29,9 +29,9 @@ class Result:
     findings: list      # confirmed ones only
 
 
-def analyze(diff: str) -> dict:
+def analyze(diff: str, ignore: tuple[str, ...] = ()) -> dict:
     """Review a diff without touching GitHub (the evaluation uses this too)."""
-    reviewable, skipped = skip_generated_files(diff)
+    reviewable, skipped = skip_files(diff, ignore)
     if reviewable.strip():
         review = review_diff(reviewable)
     else:
@@ -44,8 +44,9 @@ def analyze(diff: str) -> dict:
 
 
 def review_pull_request(owner: str, repo: str, number: int, head_sha: str, token: str,
-                        where: str = "this machine", fail_on: str = "high") -> Result:
-    review = analyze(get_pr_diff(owner, repo, number, token))
+                        where: str = "this machine", fail_on: str = "high",
+                        ignore: tuple[str, ...] = ()) -> Result:
+    review = analyze(get_pr_diff(owner, repo, number, token), ignore)
     findings = [f for f in review["findings"] if f["confirmed"]]
     unconfirmed, injections = len(review["findings"]) - len(findings), review["injections"]
     log.info("PR#%s: %d findings, %d unconfirmed, %d dropped as unanchored, %d injection flags, complete=%s",
@@ -59,8 +60,8 @@ def review_pull_request(owner: str, repo: str, number: int, head_sha: str, token
 
     report = _render(review, where)
     upsert_summary_comment(owner, repo, number, report, token)
-    if findings:
-        post_inline_comments(owner, repo, number, head_sha, findings, token)
+    if inline := [f for f in findings if not is_minor(f)]:
+        post_inline_comments(owner, repo, number, head_sha, inline, token)
     return Result(conclusion, title, report, findings)
 
 
@@ -76,7 +77,7 @@ def _render(review: dict, where: str) -> str:
     if review["skipped"]:
         names = ", ".join(f"`{p}`" for p in review["skipped"][:10])
         more = len(review["skipped"]) - 10
-        report += f"\n\n---\n**Not reviewed** (lock or generated files): {names}"
+        report += f"\n\n---\n**Not reviewed** (generated files, or ignored in the workflow): {names}"
         report += f" and {more} more" if more > 0 else ""
     report += f"\n\n---\n*Reviewed by {os.getenv('OLLAMA_MODEL', 'a local model')} running on {where}. "
     if review["dropped"]:

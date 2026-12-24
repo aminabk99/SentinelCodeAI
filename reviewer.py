@@ -146,13 +146,17 @@ GENERATED = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock
              "*.min.js", "*.min.css", "*.map", "*.svg", "*.snap")
 
 
-def skip_generated_files(diff: str) -> tuple[str, list[str]]:
-    """(the diff without generated files, the paths left out). Callers must show the paths."""
+def skip_files(diff: str, ignore: tuple[str, ...] = ()) -> tuple[str, list[str]]:
+    """(the diff without generated and ignored files, the paths left out).
+
+    Callers must show the paths: skipped code must never look reviewed.
+    """
     kept, skipped = [], []
     for file_diff in re.split(r"(?m)^(?=diff --git )", diff):
         path = re.search(r"(?m)^\+\+\+ b/(.+?)\t?$", file_diff.split("\n@@ ")[0])
         name = path.group(1).split("/")[-1] if path else ""
-        if any(fnmatch.fnmatch(name, pattern) for pattern in GENERATED):
+        if path and (any(fnmatch.fnmatch(name, pattern) for pattern in GENERATED)
+                     or any(fnmatch.fnmatch(path.group(1), pattern) for pattern in ignore)):
             skipped.append(path.group(1))
         else:
             kept.append(file_diff)
@@ -209,7 +213,7 @@ def review_diff(diff: str) -> dict:
         findings.extend(review["findings"])
 
     return {
-        "summary": "\n\n".join(summaries + problems),
+        "summary": _join_parts(summaries, len(chunks)) + "\n\n".join(["", *problems] if problems else []),
         "findings": findings,
         "complete": not problems,
         "problems": problems,
@@ -258,6 +262,13 @@ def excerpt(diff: str, path: str, line: int, around: int = 60) -> str:
             at = next((i for i, text in enumerate(lines) if text.startswith(f"{line:>5} +|")), 0)
             return "\n".join(lines[:1] + lines[max(1, at - around):at + around])
     return ""
+
+
+def _join_parts(summaries: list[str], parts: int) -> str:
+    if parts == 1 or not summaries:
+        return "".join(summaries)
+    return (f"This change was reviewed in {parts} parts.\n\n<details><summary>What each part does</summary>\n\n"
+            + "\n\n".join(summaries) + "\n\n</details>")
 
 
 def _ask_model(code: str, system: str = SYSTEM_PROMPT, schema: dict = RESPONSE_SCHEMA,
@@ -327,24 +338,35 @@ _SEV_EMOJI = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🔵
 _CAT_EMOJI = {"bug": "🐛", "security": "🔒", "performance": "⚡", "suggestion": "💡"}
 
 
+def is_minor(finding: dict) -> bool:
+    """Style advice and the like: listed in the summary, never commented on a line."""
+    return finding["severity"] == "low" or (
+        finding["category"] == "suggestion" and finding["severity"] == "medium")
+
+
 def render_markdown(review: dict) -> str:
     """Render the review as a summary comment (grouped, with severity badges)."""
-    confirmed = [f for f in review.get("findings", []) if f.get("confirmed", True)]
-    unconfirmed = [f for f in review.get("findings", []) if not f.get("confirmed", True)]
+    findings = review.get("findings", [])
+    unconfirmed = [f for f in findings if not f.get("confirmed", True)]
+    minor = [f for f in findings if f.get("confirmed", True) and is_minor(f)]
+    main = [f for f in findings if f.get("confirmed", True) and not is_minor(f)]
     complete = review.get("complete", True)
     lines = [f"**Summary.** {review.get('summary','')}", ""]
     if not complete:
         lines += ["⚠️ **This review is incomplete, so the check does not pass.**", ""]
-    if confirmed:
-        counts = Counter(f["severity"] for f in confirmed)
+    if main:
+        counts = Counter(f["severity"] for f in main)
         badge = " · ".join(f"{_SEV_EMOJI[s]} {counts[s]} {s}" for s in SEVERITIES if s in counts)
-        lines += [f"**{len(confirmed)} finding(s):** {badge}", ""] + _render_findings(confirmed)
-    elif complete and not unconfirmed:
-        lines.append("✅ No issues found on the changed lines.")
-    if unconfirmed:
-        lines += ["", f"<details><summary>{len(unconfirmed)} unconfirmed: the model doubted these when "
-                  "asked again, so they don't affect the check</summary>", ""]
-        lines += _render_findings(unconfirmed) + ["", "</details>"]
+        lines += [f"**{len(main)} finding(s):** {badge}", ""] + _render_findings(main)
+    elif complete:
+        lines.append("✅ No issues found on the changed lines." if not findings
+                     else "No clear problems found. Some weaker notes are below.")
+    for title, group in (("minor suggestion(s)", minor),
+                         ("unconfirmed: the model doubted these when asked again, "
+                          "so they don't affect the check", unconfirmed)):
+        if group:
+            lines += ["", f"<details><summary>{len(group)} {title}</summary>", "",
+                      *_render_findings(group), "", "</details>"]
     return "\n".join(lines)
 
 

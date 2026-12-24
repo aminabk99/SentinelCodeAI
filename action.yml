@@ -12,6 +12,9 @@ inputs:
   fail-on:
     description: "Lowest severity that fails the check: critical, high, medium, low, or never. An incomplete review always fails."
     default: high
+  ignore:
+    description: Files to leave out, as patterns separated by spaces or new lines. The review lists them.
+    default: ""
   github-token:
     description: Token used to read the diff and comment on the pull request.
     default: ${{ github.token }}
@@ -37,6 +40,7 @@ runs:
       env:
         OLLAMA_MODEL: ${{ inputs.model }}
         SENTINEL_FAIL_ON: ${{ inputs.fail-on }}
+        SENTINEL_IGNORE: ${{ inputs.ignore }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         ACTION_PATH: ${{ github.action_path }}
       run: |

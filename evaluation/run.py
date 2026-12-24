@@ -24,7 +24,7 @@ from evaluation import real_bugs
 from evaluation.planted import CASES
 from guards import map_added_lines
 from pipeline import analyze
-from reviewer import MODEL
+from reviewer import MODEL, is_minor
 
 BLOCKING = ("critical", "high")     # the default fail-on
 
@@ -74,7 +74,7 @@ def evaluate(cases) -> list[dict]:
             "caught": bool(hits),
             "blocked": any(map(_blocks, hits)),
             "false_alarm": any(map(_blocks, ok["findings"])),
-            "commented_on_fixed": any(f["confirmed"] for f in ok["findings"]),
+            "commented_on_fixed": any(f["confirmed"] and not is_minor(f) for f in ok["findings"]),
         })
         r = results[-1]
         print(f"{case_id:24} caught={r['caught']!s:5} blocked={r['blocked']!s:5} "
@@ -83,7 +83,7 @@ def evaluate(cases) -> list[dict]:
 
 
 def report(paths: list[str]) -> str:
-    rows = ["| Bugs | Model | Named, any line | Caught | Failed the check | Fixed version wrongly failed | Fixed version got any comment | Not reviewed | Median time |",
+    rows = ["| Bugs | Model | Named, any line | Caught | Failed the check | Fixed version wrongly failed | Fixed version got a comment | Not reviewed | Median time |",
             "|---|---|---|---|---|---|---|---|---|"]
     for path in paths:
         data = json.loads(Path(path).read_text())

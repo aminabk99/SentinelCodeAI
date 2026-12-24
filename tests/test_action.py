@@ -64,7 +64,7 @@ def test_lock_files_are_skipped_and_named(run):
 
 def test_code_cannot_pose_as_a_lock_file():
     diff = SAMPLE_DIFF.replace(" x = 1", "+++ b/yarn.lock\n x = 1")
-    assert reviewer.skip_generated_files(diff) == (diff, [])
+    assert reviewer.skip_files(diff) == (diff, [])
 
 
 def test_lines_are_numbered_for_the_model():
@@ -102,3 +102,17 @@ def test_excerpt_is_from_the_right_file():
     other = SAMPLE_DIFF.replace("app.py", "other.py").replace("hunter2", "elsewhere")
     text = reviewer.excerpt(other + SAMPLE_DIFF, "app.py", 2)
     assert "hunter2" in text and "elsewhere" not in text
+
+
+def test_ignored_files_are_skipped_and_named(run, monkeypatch):
+    monkeypatch.setenv("SENTINEL_IGNORE", "fixtures/* app.py")
+    code, summary = run(_answer("critical"))
+    assert code == 0 and "**Not reviewed**" in summary and "`app.py`" in summary
+
+
+def test_minor_notes_are_not_commented_on_lines(run, monkeypatch):
+    run(_answer("low", "medium"))
+    posted = []
+    monkeypatch.setattr(pipeline, "post_inline_comments", lambda *a: posted.extend(a[4]))
+    action.main()
+    assert [f["severity"] for f in posted] == ["medium"]
