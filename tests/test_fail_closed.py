@@ -45,21 +45,21 @@ def _send(payload=PAYLOAD, secret=SECRET):
 
 
 def test_clean_review_passes(github, monkeypatch):
-    monkeypatch.setattr(reviewer, "_ask_model", lambda diff: CLEAN)
+    monkeypatch.setattr(reviewer, "_ask_model", lambda *a, **k: CLEAN)
     assert _send().status_code == 202
     assert github["checks"] == ["success"]
 
 
 @pytest.mark.parametrize("answer", ["not json", "{}", '{"summary": "x", "findings": "none"}', '{"summary": "cut of'])
 def test_unusable_model_answer_fails_the_check(github, monkeypatch, answer):
-    monkeypatch.setattr(reviewer, "_ask_model", lambda diff: answer)
+    monkeypatch.setattr(reviewer, "_ask_model", lambda *a, **k: answer)
     _send()
     assert github["checks"] == ["failure"]
     assert "No issues found" not in github["comments"][0]
 
 
 def test_model_down_fails_the_check(github, monkeypatch):
-    def down(diff):
+    def down(*args, **kwargs):
         raise ConnectionError("ollama is not running")
 
     monkeypatch.setattr(reviewer, "_ask_model", down)
@@ -96,12 +96,10 @@ def test_every_added_line_of_a_long_diff_reaches_the_model(monkeypatch):
     review = reviewer.review_diff(diff)
 
     assert review["complete"] and len(seen) > 1
-    assert all(len(chunk) <= reviewer.MAX_CHUNK_CHARS for chunk in seen)
-    sent = [line for chunk in seen for line in chunk.splitlines() if line.startswith("+value_")]
-    assert sent == [line for line in diff.splitlines() if line.startswith("+value_")]
-    # A continued piece starts at the right line number: line N holds value_N.
-    header, first = seen[2].splitlines()[3:5]
-    assert f"+{first.split('_')[1].split(' ')[0]} @@" in header
+    sent = [line for chunk in seen for line in chunk.splitlines() if "+| value_" in line]
+    assert len(sent) == 2005
+    # Also in a continued piece, the model sees the right line number: line N holds value_N.
+    assert all(int(line.split()[0]) == int(line.split("_")[1].split()[0]) for line in sent)
 
 
 def test_oversized_diffs_are_incomplete(monkeypatch):

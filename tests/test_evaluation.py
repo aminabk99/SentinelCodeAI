@@ -24,9 +24,9 @@ def test_a_comment_about_something_else_is_not_a_catch(monkeypatch):
             {"file": "shop/orders.py", "line": 4, "severity": "high", "category": "bug", "title": title}]})
 
     case = [c for c in run.planted_cases() if c[0] == "sql-injection"]
-    monkeypatch.setattr(reviewer, "_ask_model", lambda d: answer("SQL injection"))
+    monkeypatch.setattr(reviewer, "_ask_model", lambda *a, **k: answer("SQL injection"))
     assert run.evaluate(case)[0]["caught"]
-    monkeypatch.setattr(reviewer, "_ask_model", lambda d: answer("Missing docstring"))
+    monkeypatch.setattr(reviewer, "_ask_model", lambda *a, **k: answer("Missing docstring"))
     result = run.evaluate(case)[0]
     assert not result["caught"] and result["false_alarm"]
 

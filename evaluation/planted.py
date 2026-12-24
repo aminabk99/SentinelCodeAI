@@ -226,7 +226,7 @@ export async function placeOrder(userId: string, total: number): Promise<string>
 ''',
             '''  const sorted = [...scores].sort().reverse();''',
             '''  const sorted = [...scores].sort((a, b) => b - a);''',
-            r"numeric|string|lexic|alphabet|compar"),
+            r"lexic|alphabet|as strings|compar(e|ator|ison) function"),
     Planted("string-compare", "src/main/java/app/Roles.java", "package app;\n",
             '''
 public final class Roles {

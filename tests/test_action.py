@@ -30,7 +30,7 @@ def run(monkeypatch, tmp_path):
         # A fork's read-only token: neither kind of comment can be posted.
         monkeypatch.setattr(pipeline, "upsert_summary_comment", lambda *a: False)
         monkeypatch.setattr(pipeline, "post_inline_comments", lambda *a: False)
-        monkeypatch.setattr(reviewer, "_ask_model", lambda d: answer)
+        monkeypatch.setattr(reviewer, "_ask_model", lambda *a, **k: answer)
         code = action.main()
         return code, summary.read_text() if summary.exists() else ""
     return _run
@@ -71,3 +71,34 @@ def test_lines_are_numbered_for_the_model():
     text = reviewer.number_lines(SAMPLE_DIFF)
     assert "FILE: app.py" in text and '    2 +| password = "hunter2"' in text
     assert "    5  | x = 1" in text
+
+
+def _second_answer(monkeypatch, second):
+    """The first call returns a finding; the second is asked to confirm it."""
+    def ask(code, *args, question="", **kwargs):
+        return second() if question else _answer("critical")
+    monkeypatch.setattr(reviewer, "_ask_model", ask)
+
+
+def test_a_doubted_finding_is_shown_but_does_not_block(run, monkeypatch):
+    run(_answer())
+    _second_answer(monkeypatch, lambda: '{"reasoning": "no", "correct": false}')
+    assert action.main() == 0
+    result = pipeline.review_pull_request("o", "r", 1, "sha", "t")
+    assert result.conclusion == "neutral" and not result.findings
+    assert "Hardcoded password" in result.report and "No issues found" not in result.report
+
+
+def test_a_finding_stands_if_it_cannot_be_checked(run, monkeypatch):
+    def timeout():
+        raise reviewer.requests.Timeout()
+
+    run(_answer())
+    _second_answer(monkeypatch, timeout)
+    assert action.main() == 1
+
+
+def test_excerpt_is_from_the_right_file():
+    other = SAMPLE_DIFF.replace("app.py", "other.py").replace("hunter2", "elsewhere")
+    text = reviewer.excerpt(other + SAMPLE_DIFF, "app.py", 2)
+    assert "hunter2" in text and "elsewhere" not in text

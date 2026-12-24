@@ -15,9 +15,6 @@ inputs:
   github-token:
     description: Token used to read the diff and comment on the pull request.
     default: ${{ github.token }}
-  ollama-version:
-    description: Ollama release to install.
-    default: "0.40.25"
 
 runs:
   using: composite
@@ -32,7 +29,6 @@ runs:
       shell: bash
       env:
         MODEL: ${{ inputs.model }}
-        OLLAMA_VERSION: ${{ inputs.ollama-version }}
         ACTION_PATH: ${{ github.action_path }}
       run: bash "$ACTION_PATH/scripts/start_ollama.sh"
 
