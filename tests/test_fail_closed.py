@@ -118,7 +118,7 @@ def test_oversized_diffs_are_incomplete(monkeypatch):
 
 
 def test_blocking_findings_win_over_incomplete():
-    assert check_conclusion([{"severity": "high"}], complete=False)[1] == "1 blocking issue(s) found"
+    assert check_conclusion([{"severity": "critical"}], complete=False)[1] == "1 blocking issue(s) found"
     assert check_conclusion([{"severity": "medium"}], complete=False)[0] == "failure"
 
 

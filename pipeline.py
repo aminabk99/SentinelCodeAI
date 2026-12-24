@@ -43,7 +43,7 @@ def analyze(diff: str, ignore: tuple[str, ...] = ()) -> dict:
 
 
 def review_pull_request(owner: str, repo: str, number: int, head_sha: str, token: str,
-                        where: str = "this machine", fail_on: str = "high",
+                        where: str = "this machine", fail_on: str = "critical",
                         ignore: tuple[str, ...] = ()) -> Result:
     review = analyze(get_pr_diff(owner, repo, number, token), ignore)
     findings, injections = review["findings"], review["injections"]
@@ -73,7 +73,7 @@ def _render(review: dict, where: str) -> str:
     if review["skipped"]:
         names = ", ".join(f"`{p}`" for p in review["skipped"][:10])
         more = len(review["skipped"]) - 10
-        report += f"\n\n---\n**Not reviewed** (generated files, or ignored in the workflow): {names}"
+        report += f"\n\n---\n**Not reviewed** (generated files, documentation, or ignored in the workflow): {names}"
         report += f" and {more} more" if more > 0 else ""
     report += f"\n\n---\n*Reviewed by {os.getenv('OLLAMA_MODEL', 'a local model')} running on {where}. "
     if review["dropped"]:

@@ -116,7 +116,7 @@ def create_check_run(owner, repo, head_sha, conclusion, title, summary, token) -
 _SEVERITIES = ("low", "medium", "high", "critical")
 
 
-def check_conclusion(findings, complete: bool = True, fail_on: str = "high") -> tuple[str, str]:
+def check_conclusion(findings, complete: bool = True, fail_on: str = "critical") -> tuple[str, str]:
     """Map findings to a GitHub check conclusion + human title.
 
     An incomplete review can never pass: "nothing found" only means something

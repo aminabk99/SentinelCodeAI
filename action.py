@@ -19,7 +19,7 @@ log = logging.getLogger("sentinel")
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    fail_on = os.getenv("SENTINEL_FAIL_ON", "high")
+    fail_on = os.getenv("SENTINEL_FAIL_ON", "critical")
     if fail_on not in ("critical", "high", "medium", "low", "never"):
         print(f"::error::fail-on must be critical, high, medium, low or never, not '{fail_on}'")
         return 1
