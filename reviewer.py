@@ -141,14 +141,15 @@ def _split_file(file_diff: str, max_chars: int) -> list[str]:
     return pieces
 
 
-# Machine-written files: huge, and a model has nothing useful to say about them.
-GENERATED = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock",
+# Lock and generated files are huge, and on prose the model only nitpicks.
+SKIPPED = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock",
              "uv.lock", "Pipfile.lock", "Cargo.lock", "Gemfile.lock", "composer.lock", "go.sum",
-             "*.min.js", "*.min.css", "*.map", "*.svg", "*.snap")
+             "*.min.js", "*.min.css", "*.map", "*.svg", "*.snap",
+             "*.md", "*.rst", "LICENSE", "LICENSE.txt")
 
 
 def skip_files(diff: str, ignore: tuple[str, ...] = ()) -> tuple[str, list[str]]:
-    """(the diff without generated and ignored files, the paths left out).
+    """(the diff without SKIPPED and ignored files, the paths left out).
 
     Callers must show the paths: skipped code must never look reviewed.
     """
@@ -156,7 +157,7 @@ def skip_files(diff: str, ignore: tuple[str, ...] = ()) -> tuple[str, list[str]]
     for file_diff in re.split(r"(?m)^(?=diff --git )", diff):
         path = re.search(r"(?m)^\+\+\+ b/(.+?)\t?$", file_diff.split("\n@@ ")[0])
         name = path.group(1).split("/")[-1] if path else ""
-        if path and (any(fnmatch.fnmatch(name, pattern) for pattern in GENERATED)
+        if path and (any(fnmatch.fnmatch(name, pattern) for pattern in SKIPPED)
                      or any(fnmatch.fnmatch(path.group(1), pattern) for pattern in ignore)):
             skipped.append(path.group(1))
         else:

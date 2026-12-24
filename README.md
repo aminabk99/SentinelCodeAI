@@ -85,7 +85,7 @@ Asking the model to double-check each finding was tried too. That removed 3 of 1
 4. A guard drops every finding that doesn't point at a line the pull request added. The review says how many were dropped.
 5. The rest are posted on the lines themselves, along with one summary comment that is updated on each push.
 
-**It fails closed.** If the model is down, gives an unusable answer, or the diff is too long to read in full, the check fails. It never shows green for code it didn't read. Lock files and minified files are skipped, and the review lists them.
+**It fails closed.** If the model is down, gives an unusable answer, or the diff is too long to read in full, the check fails. It never shows green for code it didn't read. Lock files, minified files and documentation are skipped, and the review lists them.
 
 ## Limits
 
