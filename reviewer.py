@@ -8,6 +8,7 @@ comments, severity scoring, and a pass/fail check possible downstream.
 
 import json
 import os
+import re
 
 import requests
 from dotenv import load_dotenv
@@ -50,56 +51,138 @@ bug that will misbehave; medium = likely bug or notable perf issue; low = minor
 or stylistic. Be precise and do not invent issues."""
 
 
+MAX_CHUNK_CHARS = 12_000   # one model call
+MAX_CHUNKS = 10            # a bigger PR is reported as not fully reviewed
+
+_HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def split_diff(diff: str, max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
+    """Split a diff into pieces of about max_chars without losing any of it.
+
+    Small files are packed together. A file that is too big is cut between
+    lines, and each later piece repeats the file header with a hunk header that
+    has the right line numbers.
+    """
+    if len(diff) <= max_chars:
+        return [diff]
+
+    pieces: list[str] = []
+    for file_diff in re.split(r"(?m)^(?=diff --git )", diff):
+        if file_diff:
+            pieces.extend([file_diff] if len(file_diff) <= max_chars
+                          else _split_file(file_diff, max_chars))
+
+    chunks: list[str] = []
+    for piece in pieces:
+        if chunks and len(chunks[-1]) + len(piece) <= max_chars:
+            chunks[-1] += piece
+        else:
+            chunks.append(piece)
+    return chunks
+
+
+def _split_file(file_diff: str, max_chars: int) -> list[str]:
+    lines = re.split(r"(?<=\n)", file_diff)
+    first_hunk = next((i for i, line in enumerate(lines) if _HUNK.match(line)), len(lines))
+    header = "".join(lines[:first_hunk])
+
+    pieces, body, size = [], [], len(header)
+    old_ln = new_ln = 0
+    for line in lines[first_hunk:]:
+        hunk = _HUNK.match(line)
+        if body and size + len(line) > max_chars:
+            pieces.append(header + "".join(body))
+            body = [] if hunk else [f"@@ -{old_ln} +{new_ln} @@ (continued)\n"]
+            size = len(header) + sum(map(len, body))
+        body.append(line)
+        size += len(line)
+        if hunk:
+            old_ln, new_ln = int(hunk.group(1)), int(hunk.group(2))
+        elif line.startswith("+"):
+            new_ln += 1
+        elif line.startswith("-"):
+            old_ln += 1
+        elif not line.startswith("\\"):
+            old_ln += 1
+            new_ln += 1
+    pieces.append(header + "".join(body))
+    return pieces
+
+
 def review_diff(diff: str) -> dict:
-    """Return a structured review dict: {summary, findings:[...]}."""
-    if len(diff) > 12000:
-        diff = diff[:12000] + "\n\n[diff truncated - showing first 12000 chars]"
+    """Review the whole diff: {summary, findings:[...], complete, problems:[...]}.
 
-    prompt = f"Review this pull request diff:\n\n```diff\n{diff}\n```"
-    try:
-        r = requests.post(
-            f"{OLLAMA_URL}/api/generate",
-            json={
-                "model": MODEL,
-                "prompt": prompt,
-                "system": SYSTEM_PROMPT,
-                "stream": False,
-                "format": "json",
-                "options": {"temperature": 0.1, "num_predict": 1200},
-            },
-            timeout=600,
-        )
-        r.raise_for_status()
-        text = r.json().get("response", "").strip()
-    except Exception as e:
-        return {"summary": f"Review failed: {type(e).__name__}: {e}", "findings": []}
+    `complete` is False if any part was not reviewed. Callers must not treat an
+    incomplete review with no findings as a pass.
+    """
+    chunks = split_diff(diff)
+    problems = []
+    if len(chunks) > MAX_CHUNKS:
+        problems.append(f"The diff is too large: only the first {MAX_CHUNKS} of {len(chunks)} parts were reviewed.")
 
-    return normalize_review(parse_json(text))
+    summaries, findings = [], []
+    for i, chunk in enumerate(chunks[:MAX_CHUNKS], 1):
+        label = f"Part {i} of {len(chunks)}: " if len(chunks) > 1 else ""
+        if len(chunk) > MAX_CHUNK_CHARS:
+            problems.append(f"{label}not reviewed, because it contains a line that is too long.")
+            continue
+        try:
+            review = normalize_review(parse_json(_ask_model(chunk)))
+        except Exception as e:
+            problems.append(f"{label}{type(e).__name__}: {e}")
+            continue
+        summaries.append(label + review["summary"])
+        findings.extend(review["findings"])
+
+    return {
+        "summary": "\n\n".join(summaries + problems),
+        "findings": findings,
+        "complete": not problems,
+        "problems": problems,
+    }
+
+
+def _ask_model(diff: str) -> str:
+    r = requests.post(
+        f"{OLLAMA_URL}/api/generate",
+        json={
+            "model": MODEL,
+            "prompt": f"Review this pull request diff:\n\n```diff\n{diff}\n```",
+            "system": SYSTEM_PROMPT,
+            "stream": False,
+            "format": "json",
+            # Ollama silently drops the start of a prompt that exceeds num_ctx,
+            # and its default is too small for a full chunk.
+            "options": {"temperature": 0.1, "num_predict": 1200, "num_ctx": 12288},
+        },
+        timeout=600,
+    )
+    r.raise_for_status()
+    return r.json().get("response", "").strip()
 
 
 def parse_json(text: str) -> dict:
-    try:
-        obj = json.loads(text)
+    """Parse the model's JSON object, or raise ValueError if there isn't one."""
+    start, end = text.find("{"), text.rfind("}")
+    for candidate in (text, text[start:end + 1] if start != -1 else ""):
+        try:
+            obj = json.loads(candidate)
+        except ValueError:
+            continue
         if isinstance(obj, dict):
             return obj
-    except Exception:
-        pass
-    start, end = text.find("{"), text.rfind("}")
-    if start != -1 and end > start:
-        try:
-            obj = json.loads(text[start:end + 1])
-            if isinstance(obj, dict):
-                return obj
-        except Exception:
-            pass
-    return {"summary": "Model did not return valid JSON.", "findings": []}
+    raise ValueError("the model did not return valid JSON")
 
 
 def normalize_review(obj: dict) -> dict:
     """Coerce model output into a safe, well-typed review dict."""
+    raw = obj.get("findings")
+    if not isinstance(raw, list):
+        raise ValueError("the model's answer has no findings list")
     summary = str(obj.get("summary", "")).strip() or "No summary provided."
     findings = []
-    for f in obj.get("findings", []) or []:
+    for f in raw:
         if not isinstance(f, dict):
             continue
         sev = str(f.get("severity", "low")).lower()
@@ -128,8 +211,11 @@ def render_markdown(review: dict) -> str:
     """Render the review as a summary comment (grouped, with severity badges)."""
     findings = review.get("findings", [])
     lines = [f"**Summary.** {review.get('summary','')}", ""]
+    if not review.get("complete", True):
+        lines += ["⚠️ **This review is incomplete, so the check does not pass.**", ""]
     if not findings:
-        lines.append("✅ No issues found on the changed lines.")
+        if review.get("complete", True):
+            lines.append("✅ No issues found on the changed lines.")
         return "\n".join(lines)
 
     order = {s: i for i, s in enumerate(SEVERITIES)}

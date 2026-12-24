@@ -90,10 +90,9 @@ async def stream_review(
                             break
 
                 try:
-                    async for event in asyncio.wait_for(
-                        _async_exhaust(_generate()), timeout=timeout_s
-                    ):
-                        yield event
+                    async with asyncio.timeout(timeout_s):
+                        async for event in _generate():
+                            yield event
                 except asyncio.TimeoutError:
                     elapsed = (time.perf_counter() - t0) * 1000
                     full = "".join(collected) + _TIMEOUT_BANNER
@@ -111,12 +110,6 @@ async def stream_review(
     except Exception as exc:
         elapsed = (time.perf_counter() - t0) * 1000
         yield {"type": "error", "message": str(exc), "elapsed_ms": round(elapsed, 1)}
-
-
-async def _async_exhaust(gen):
-    """Helper: convert an async generator into an async generator for wait_for."""
-    async for item in gen:
-        yield item
 
 
 async def stream_review_collect(diff: str, **kwargs) -> tuple[str, float, bool]:

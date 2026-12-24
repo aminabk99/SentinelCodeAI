@@ -9,7 +9,15 @@ from dotenv import load_dotenv
 load_dotenv()
 
 APP_ID = os.getenv("GITHUB_APP_ID")
-PRIVATE_KEY = Path(os.getenv("GITHUB_PRIVATE_KEY_PATH")).read_text()
+
+
+def _private_key() -> str:
+    """Read the key when it is needed, so a missing one gives a clear error."""
+    path = os.getenv("GITHUB_PRIVATE_KEY_PATH")
+    if not path:
+        raise RuntimeError("GITHUB_PRIVATE_KEY_PATH is not set (see .env.example)")
+    return Path(path).read_text()
+
 
 def get_jwt_token():
     """GitHub Apps authenticate with a short-lived JWT."""
@@ -19,7 +27,7 @@ def get_jwt_token():
         "exp": now + 600,  # expires in 10 minutes
         "iss": APP_ID
     }
-    return jwt.encode(payload, PRIVATE_KEY, algorithm="RS256")
+    return jwt.encode(payload, _private_key(), algorithm="RS256")
 
 def get_installation_token(installation_id: int) -> str:
     """Exchange JWT for an installation token (scoped to one repo)."""

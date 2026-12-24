@@ -24,6 +24,7 @@ No API key. No cloud. No cost.
 3. The diff is scanned for **prompt injection**, then sent to a local LLM that returns **structured JSON findings** (not prose)
 4. A **hallucination guard** drops any finding that isn't anchored to a real changed line
 5. Surviving findings are posted as **inline comments on the exact lines**, with a summary, and a **check run** passes or fails the PR by severity
+6. The check **fails closed**: if the model is down, returns something unusable, or the diff is too large to review in full, the check fails instead of showing green
 
 **Each finding carries:** severity (🔴 critical · 🟠 high · 🟡 medium · 🔵 low), category (🐛 bug · 🔒 security · ⚡ performance · 💡 suggestion), the offending line, and a suggested fix.
 
@@ -48,6 +49,7 @@ SentinelCodeAI/
 ├── guards.py            # Hallucination guard (line anchoring) + prompt-injection detection
 ├── github_auth.py       # GitHub App JWT generation and installation token exchange
 ├── github_client.py     # Diff fetch, inline review comments, check-run gate
+├── requirements.txt     # Python dependencies
 ├── tests/               # pytest — guards, JSON parsing, severity gate (no Ollama/GitHub needed)
 ├── .github/workflows/   # CI — pytest + latency gate
 └── .gitignore           # Excludes .env and private-key.pem
@@ -62,7 +64,7 @@ SentinelCodeAI/
 git clone https://github.com/aminabk99/SentinelCodeAI
 cd SentinelCodeAI
 python -m venv venv && source venv/Scripts/activate  # Windows
-pip install fastapi uvicorn requests PyJWT cryptography python-dotenv
+pip install -r requirements.txt
 ```
 
 **2. Pull the model** (~4.7GB)
@@ -77,7 +79,7 @@ ollama pull qwen2.5-coder:7b
 - Save your **App ID**, **Webhook Secret**, and download your **Private Key** (.pem)
 - Install the app on your repo
 
-**4. Configure `.env`**
+**4. Configure `.env`** (copy `.env.example`)
 ```env
 GITHUB_APP_ID=your_app_id
 GITHUB_PRIVATE_KEY_PATH=private-key.pem
@@ -107,10 +109,10 @@ Set your GitHub App Webhook URL to `https://your-ngrok-url.ngrok-free.dev/webhoo
 ---
 
 ## Security
-- Every webhook request is verified with HMAC-SHA256 before any work is done
+- Every webhook request is verified with HMAC-SHA256 before any work is done, and the server refuses all webhooks if no secret is set
 - `.env` and `private-key.pem` are in `.gitignore` — never commit them
 - The webhook secret is never logged (the server uses `logging`, not debug prints)
-- PR diffs are treated as untrusted input: prompt-injection attempts are detected and flagged, never obeyed
+- PR diffs are treated as untrusted input: prompt-injection attempts are detected and flagged, and the model is told not to obey them. This is pattern matching, so it will not catch every attempt
 - Findings that can't be anchored to a real changed line are discarded, so the bot doesn't post invented issues
 
 ## Future Improvements

@@ -44,7 +44,7 @@ def post_review(owner, repo, pr_number, commit_sha, summary, findings, token) ->
         if f.get("suggestion"):
             body += f"\n\n**Suggested fix:** {f['suggestion']}"
         comments.append({
-            "path": f["file"].lstrip("ab/").lstrip("/"),
+            "path": f["file"],
             "line": int(f["line"]),
             "side": "RIGHT",
             "body": body,
@@ -90,12 +90,18 @@ def create_check_run(owner, repo, head_sha, conclusion, title, summary, token) -
         return False
 
 
-def check_conclusion(findings) -> tuple[str, str]:
-    """Map findings to a GitHub check conclusion + human title."""
+def check_conclusion(findings, complete: bool = True) -> tuple[str, str]:
+    """Map findings to a GitHub check conclusion + human title.
+
+    An incomplete review can never pass: "nothing found" only means something
+    if the whole diff was actually read.
+    """
     sevs = {f.get("severity") for f in findings}
     if sevs & {"critical", "high"}:
         n = sum(1 for f in findings if f.get("severity") in ("critical", "high"))
         return "failure", f"{n} blocking issue(s) found"
+    if not complete:
+        return "failure", "Review could not be completed"
     if "medium" in sevs:
         return "neutral", "Non-blocking issues found"
     return "success", "No blocking issues"
