@@ -26,7 +26,7 @@ from guards import map_added_lines
 from pipeline import analyze
 from reviewer import MODEL
 
-BLOCKING = ("critical", "high")
+BLOCKING = ("critical", "high")     # the default fail-on
 
 
 def _diff(path: str, before: str, after: str) -> str:
@@ -57,18 +57,24 @@ def _review(diff: str) -> dict:
             "summary": review["summary"], "findings": review["findings"], "dropped": review["dropped"]}
 
 
+def _blocks(finding: dict) -> bool:
+    return finding["confirmed"] and finding["severity"] in BLOCKING
+
+
 def evaluate(cases) -> list[dict]:
     results = []
     for case_id, buggy, fixed, lines, words in cases:
         bug, ok = _review(buggy), _review(fixed)
-        hits = [f for f in bug["findings"] if f["line"] in lines and
-                (words is None or re.search(words, f"{f['title']} {f['detail']} {f['suggestion']}", re.I))]
+        named = [f for f in bug["findings"]
+                 if words and re.search(words, f"{f['title']} {f['detail']} {f['suggestion']}", re.I)]
+        hits = [f for f in (named if words else bug["findings"]) if f["line"] in lines]
         results.append({
             "id": case_id, "bug": bug, "fixed": ok,
+            "named": bool(named),
             "caught": bool(hits),
-            "blocked": any(f["severity"] in BLOCKING for f in hits),
-            "false_alarm": any(f["severity"] in BLOCKING for f in ok["findings"]),
-            "commented_on_fixed": bool(ok["findings"]),
+            "blocked": any(map(_blocks, hits)),
+            "false_alarm": any(map(_blocks, ok["findings"])),
+            "commented_on_fixed": any(f["confirmed"] for f in ok["findings"]),
         })
         r = results[-1]
         print(f"{case_id:24} caught={r['caught']!s:5} blocked={r['blocked']!s:5} "
@@ -77,14 +83,14 @@ def evaluate(cases) -> list[dict]:
 
 
 def report(paths: list[str]) -> str:
-    rows = ["| Bugs | Model | Caught | Failed the check | Fixed version wrongly failed | Fixed version got any comment | Not reviewed | Median time |",
-            "|---|---|---|---|---|---|---|---|"]
+    rows = ["| Bugs | Model | Named, any line | Caught | Failed the check | Fixed version wrongly failed | Fixed version got any comment | Not reviewed | Median time |",
+            "|---|---|---|---|---|---|---|---|---|"]
     for path in paths:
         data = json.loads(Path(path).read_text())
         rs, n = data["results"], len(data["results"])
         reviews = [x for r in rs for x in (r["bug"], r["fixed"])]
         times = sorted(x["seconds"] for x in reviews)
-        cells = [f"{sum(r[k] for r in rs)} of {n}" for k in ("caught", "blocked", "false_alarm", "commented_on_fixed")]
+        cells = [f"{sum(r[k] for r in rs)} of {n}" for k in ("named", "caught", "blocked", "false_alarm", "commented_on_fixed")]
         failed = sum(not x["complete"] for x in reviews)
         rows.append(f"| {data['set']} | {data['model']} | " + " | ".join(cells)
                     + f" | {failed} of {len(reviews)} | {times[len(times) // 2]:.0f}s |")

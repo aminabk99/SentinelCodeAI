@@ -21,7 +21,6 @@ jobs:
     env:
       OLLAMA_MODEL: ${{ matrix.model }}
       MODEL: ${{ matrix.model }}
-      OLLAMA_VERSION: "0.40.25"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
