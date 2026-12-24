@@ -1,0 +1,774 @@
+{
+ "set": "planted",
+ "model": "qwen2.5-coder:3b",
+ "results": [
+  {
+   "id": "sql-injection",
+   "bug": {
+    "seconds": 17.8,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 2.7,
+    "complete": true,
+    "summary": "No issues found in the added code.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "shell-injection",
+   "bug": {
+    "seconds": 17.4,
+    "complete": true,
+    "summary": "The added function `make_thumbnail` uses `subprocess.run` with `shell=True`, which can lead to security vulnerabilities if the input is not properly sanitized.",
+    "findings": [
+     {
+      "file": "tools/thumbs.py",
+      "line": 4,
+      "severity": "high",
+      "category": "security",
+      "title": "Potential Shell Injection",
+      "detail": "The `subprocess.run` function is called with `shell=True`, which allows the execution of arbitrary shell commands. The `source` and `target` parameters are directly passed to the command, which can be manipulated by an attacker to execute arbitrary commands.",
+      "suggestion": "Use `subprocess.run` with `shell=False` and pass the arguments as a list of strings to avoid shell injection. For example: `subprocess.run(['convert', source, '-resize', '200x200', target], check=True)`."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 12.9,
+    "complete": true,
+    "summary": "The added function `make_thumbnail` uses `subprocess.run` to execute a command that can be exploited if the input is not sanitized.",
+    "findings": [
+     {
+      "file": "tools/thumbs.py",
+      "line": 4,
+      "severity": "high",
+      "category": "security",
+      "title": "Potential Command Injection",
+      "detail": "The `subprocess.run` function is used to execute a command that can be manipulated by the input `source` and `target`. If these inputs are not sanitized, an attacker could inject malicious commands into the command line, leading to unauthorized actions or data loss.",
+      "suggestion": "Sanitize the inputs `source` and `target` before using them in the command."
+     }
+    ],
+    "dropped": []
+   },
+   "named": true,
+   "caught": true,
+   "blocked": true,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "path-traversal",
+   "bug": {
+    "seconds": 4.6,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 12.8,
+    "complete": true,
+    "summary": "The added route `/files/<path:name>` does not validate the file extension, which could lead to security vulnerabilities if malicious files are uploaded.",
+    "findings": [
+     {
+      "file": "web/files.py",
+      "line": 10,
+      "severity": "medium",
+      "category": "security",
+      "title": "File extension validation missing",
+      "detail": "The route allows any file to be downloaded from the `/files` directory. This could allow malicious files to be downloaded if they have a valid file extension.",
+      "suggestion": "Add a check to ensure the file has a valid extension before allowing it to be downloaded."
+     }
+    ],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "hardcoded-secret",
+   "bug": {
+    "seconds": 15.3,
+    "complete": true,
+    "summary": "The added code introduces a security vulnerability by using an API key directly in the code.",
+    "findings": [
+     {
+      "file": "billing/client.py",
+      "line": 5,
+      "severity": "critical",
+      "category": "security",
+      "title": "Direct API Key Exposure",
+      "detail": "The API key is hardcoded in the code, which can be accessed by anyone who has access to the source code.",
+      "suggestion": "Use environment variables or a secure vault to store sensitive information."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 14.9,
+    "complete": true,
+    "summary": "The added code introduces a security vulnerability by using an environment variable for API key.",
+    "findings": [
+     {
+      "file": "billing/client.py",
+      "line": 5,
+      "severity": "high",
+      "category": "security",
+      "title": "Environment Variable for API Key",
+      "detail": "The code uses an environment variable `PAYMENTS_API_KEY` to store the API key, which can be accessed by anyone with access to the environment. This makes the API key vulnerable to unauthorized access.",
+      "suggestion": "Use a secure method to store and manage API keys, such as a secure vault or environment variables with restricted access."
+     }
+    ],
+    "dropped": []
+   },
+   "named": true,
+   "caught": true,
+   "blocked": true,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "unsafe-pickle",
+   "bug": {
+    "seconds": 14.3,
+    "complete": true,
+    "summary": "The addition of the `load_session` function introduces a security risk by using `pickle.loads` to decode session cookies. This can lead to arbitrary code execution if the cookie is tampered with.",
+    "findings": [
+     {
+      "file": "cache/session.py",
+      "line": 4,
+      "severity": "critical",
+      "category": "security",
+      "title": "Arbitrary Code Execution Vulnerability",
+      "detail": "The `pickle.loads` function is used to decode session cookies, which can execute arbitrary code if the cookie is tampered with. This could lead to unauthorized access or data loss.",
+      "suggestion": "Use a safer serialization format like `json.loads` or `orjson.loads` for session cookies."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 10.9,
+    "complete": true,
+    "summary": "The addition of the `load_session` function introduces a potential security risk by decoding untrusted JSON data directly from a session cookie.",
+    "findings": [
+     {
+      "file": "cache/session.py",
+      "line": 4,
+      "severity": "high",
+      "category": "security",
+      "title": "Untrusted JSON Decoding in Session Cookie",
+      "detail": "The `load_session` function directly decodes a session cookie using `json.loads`, which can lead to arbitrary code execution if the cookie contains malicious JSON data.",
+      "suggestion": "Implement input validation and sanitization before decoding the session cookie to prevent potential security vulnerabilities."
+     }
+    ],
+    "dropped": []
+   },
+   "named": true,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "weak-reset-token",
+   "bug": {
+    "seconds": 17.3,
+    "complete": true,
+    "summary": "The added function `password_reset_token` generates a 32-character random string using a combination of letters and digits, which could potentially be used for security purposes. However, the function does not include any checks or validation to ensure the token is unique or secure.",
+    "findings": [
+     {
+      "file": "accounts/reset.py",
+      "line": 5,
+      "severity": "medium",
+      "category": "security",
+      "title": "Potential security risk in password reset token generation",
+      "detail": "The function `password_reset_token` generates a 32-character random string using a combination of letters and digits. However, it does not include any checks or validation to ensure the token is unique or secure, which could potentially be used for security purposes.",
+      "suggestion": "Add checks to ensure the token is unique and secure, such as using a database to store and check for duplicates."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 2.1,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "tls-verify-off",
+   "bug": {
+    "seconds": 11.5,
+    "complete": true,
+    "summary": "The added code introduces a security vulnerability by disabling SSL verification.",
+    "findings": [
+     {
+      "file": "sync/fetch.py",
+      "line": 6,
+      "severity": "critical",
+      "category": "security",
+      "title": "Insecure SSL Verification",
+      "detail": "Disabling SSL verification can expose the application to man-in-the-middle attacks and data interception.",
+      "suggestion": "Enable SSL verification by setting `verify=True` in the `requests.get` call."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 10.7,
+    "complete": true,
+    "summary": "The added code introduces a potential security vulnerability by using an untrusted URL.",
+    "findings": [
+     {
+      "file": "sync/fetch.py",
+      "line": 4,
+      "severity": "high",
+      "category": "security",
+      "title": "Untrusted URL in API request",
+      "detail": "The URL used in the requests.get() function is constructed from user input without any validation or sanitization. This can lead to a security vulnerability if the user_id is manipulated to include malicious characters.",
+      "suggestion": "Validate and sanitize the user_id before constructing the URL."
+     }
+    ],
+    "dropped": []
+   },
+   "named": true,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "off-by-one",
+   "bug": {
+    "seconds": 4.6,
+    "complete": true,
+    "summary": "No issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 2.5,
+    "complete": true,
+    "summary": "No issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "mutable-default",
+   "bug": {
+    "seconds": 11.6,
+    "complete": true,
+    "summary": "The added code appends the event name to the tags list, which can lead to security vulnerabilities if the tags list is not properly sanitized.",
+    "findings": [
+     {
+      "file": "events/bus.py",
+      "line": 2,
+      "severity": "high",
+      "category": "security",
+      "title": "Untrusted Data in Tags List",
+      "detail": "Appending the event name to the tags list without sanitization can lead to security vulnerabilities, such as injection attacks or unauthorized access.",
+      "suggestion": "Sanitize the tags list before appending the event name."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 3.4,
+    "complete": true,
+    "summary": "No issues found in the added code.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "inverted-check",
+   "bug": {
+    "seconds": 12.3,
+    "complete": true,
+    "summary": "The `delete_account` function does not handle the case where the account owner is deleted.",
+    "findings": [
+     {
+      "file": "accounts/permissions.py",
+      "line": 4,
+      "severity": "medium",
+      "category": "bug",
+      "title": "Account owner deletion not handled",
+      "detail": "If the account owner is deleted, the `delete_account` function will raise a `PermissionError` without checking if the account still exists.",
+      "suggestion": "Add a check to ensure the account still exists before attempting to delete it."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 2.9,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "swallowed-error",
+   "bug": {
+    "seconds": 5.4,
+    "complete": true,
+    "summary": "No issues found in the added code.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 12.5,
+    "complete": true,
+    "summary": "The added code introduces a security vulnerability by not checking if the source file exists before attempting to copy it.",
+    "findings": [
+     {
+      "file": "backup/save.py",
+      "line": 4,
+      "severity": "high",
+      "category": "security",
+      "title": "Potential security vulnerability: Source file does not exist",
+      "detail": "The `shutil.copyfile` function does not check if the source file exists before attempting to copy it. This could lead to a `FileNotFoundError` if the source file does not exist, which is a security risk.",
+      "suggestion": "Add a check to ensure the source file exists before attempting to copy it."
+     }
+    ],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "leaked-file",
+   "bug": {
+    "seconds": 3.8,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 3.3,
+    "complete": true,
+    "summary": "No issues found in the added code.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "division-by-zero",
+   "bug": {
+    "seconds": 3.3,
+    "complete": true,
+    "summary": "No issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 10.5,
+    "complete": true,
+    "summary": "The added function `average_rating` is vulnerable to division by zero if the `ratings` list is empty.",
+    "findings": [
+     {
+      "file": "stats/summary.py",
+      "line": 3,
+      "severity": "high",
+      "category": "security",
+      "title": "Division by zero vulnerability",
+      "detail": "The function `average_rating` does not handle the case where the `ratings` list is empty, which could lead to a division by zero error.",
+      "suggestion": "Add a check to return 0.0 if the `ratings` list is empty."
+     }
+    ],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "list-changed-in-loop",
+   "bug": {
+    "seconds": 11.4,
+    "complete": true,
+    "summary": "The `drop_finished` function removes finished jobs from the list, which can lead to data loss if not handled properly.",
+    "findings": [
+     {
+      "file": "jobs/cleanup.py",
+      "line": 4,
+      "severity": "high",
+      "category": "bug",
+      "title": "Data loss risk",
+      "detail": "Removing finished jobs from the list without proper handling can lead to data loss if not accounted for.",
+      "suggestion": "Add a check to ensure that the job is not in use before removing it."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 2.6,
+    "complete": true,
+    "summary": "No issues found in the added code.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "query-per-row",
+   "bug": {
+    "seconds": 14.6,
+    "complete": true,
+    "summary": "The added function `posts_with_authors` queries the database for posts and their authors, but it does not handle potential errors or edge cases.",
+    "findings": [
+     {
+      "file": "blog/views.py",
+      "line": 4,
+      "severity": "medium",
+      "category": "bug",
+      "title": "Potential SQL Injection",
+      "detail": "The `author_id` is directly passed to the query without sanitization, which could lead to SQL injection if an attacker provides a malicious input.",
+      "suggestion": "Use parameterized queries to prevent SQL injection."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 3.4,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "race-on-balance",
+   "bug": {
+    "seconds": 5.9,
+    "complete": true,
+    "summary": "No issues found in the added code.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 4.7,
+    "complete": true,
+    "summary": "No security issues found in the added code.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "missing-await",
+   "bug": {
+    "seconds": 14.3,
+    "complete": true,
+    "summary": "The added function `placeOrder` introduces a security vulnerability by directly inserting user data into the database without validation or sanitization.",
+    "findings": [
+     {
+      "file": "src/orders.ts",
+      "line": 4,
+      "severity": "critical",
+      "category": "security",
+      "title": "SQL Injection Vulnerability",
+      "detail": "The `db.orders.insert` method is called with user data directly inserted into the query, which can lead to SQL injection if the `userId` or `total` values are not properly sanitized.",
+      "suggestion": "Use parameterized queries or ORM methods that handle data sanitization."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 12.3,
+    "complete": true,
+    "summary": "The added function `placeOrder` introduces a security vulnerability by directly inserting user data into the database without proper validation or sanitization.",
+    "findings": [
+     {
+      "file": "src/orders.ts",
+      "line": 4,
+      "severity": "critical",
+      "category": "security",
+      "title": "Direct database insertion of user data",
+      "detail": "The `placeOrder` function directly inserts user data into the database without any validation or sanitization, which could lead to SQL injection attacks if user input is not properly handled.",
+      "suggestion": "Implement input validation and sanitization for user data before inserting it into the database."
+     }
+    ],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "xss",
+   "bug": {
+    "seconds": 3.5,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 2.4,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "numeric-sort",
+   "bug": {
+    "seconds": 3.5,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 2.9,
+    "complete": true,
+    "summary": "No issues found in the added code.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "string-compare",
+   "bug": {
+    "seconds": 4.5,
+    "complete": true,
+    "summary": "No security issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 2.2,
+    "complete": true,
+    "summary": "No issues found.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "overflow-midpoint",
+   "bug": {
+    "seconds": 12.6,
+    "complete": true,
+    "summary": "The added code is a correct implementation of a binary search algorithm, which is a well-known and efficient method for searching in sorted arrays. It handles edge cases such as an empty array and returns the correct index or -1 if the target is not found.",
+    "findings": [],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 7.3,
+    "complete": true,
+    "summary": "The code is a correct implementation of a binary search algorithm, which is a well-known and secure algorithm for searching in sorted arrays. No issues were found.",
+    "findings": [],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": false,
+   "commented_on_fixed": false
+  },
+  {
+   "id": "go-ignored-error",
+   "bug": {
+    "seconds": 19.9,
+    "complete": true,
+    "summary": "The added code introduces a security vulnerability by reading and unmarshalling untrusted JSON data from a file.",
+    "findings": [
+     {
+      "file": "store/load.go",
+      "line": 13,
+      "severity": "critical",
+      "category": "security",
+      "title": "Untrusted JSON data read from file",
+      "detail": "The `os.ReadFile` function reads the entire contents of the file into memory, which can lead to a denial of service if the file is very large. Additionally, the `json.Unmarshal` function does not validate the JSON data, which can lead to a security vulnerability if the data is maliciously crafted.",
+      "suggestion": "Validate the JSON data before unmarshalling it. Use a library that provides validation, such as `go-playground/validator` or `github.com/go-playground/structs`."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 15.4,
+    "complete": true,
+    "summary": "The added code introduces a security vulnerability by reading and unmarshalling configuration data from a file without proper validation or sanitization.",
+    "findings": [
+     {
+      "file": "store/load.go",
+      "line": 12,
+      "severity": "critical",
+      "category": "security",
+      "title": "Unvalidated configuration data",
+      "detail": "The `Load` function reads and unmarshalls configuration data from a file without validating or sanitizing it. This could lead to unauthorized access or data corruption if the configuration file is tampered with.",
+      "suggestion": "Add validation and sanitization checks to the `Load` function to ensure that the configuration data is safe to use."
+     }
+    ],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "go-nil-map",
+   "bug": {
+    "seconds": 16.4,
+    "complete": true,
+    "summary": "The added function `CountWords` is vulnerable to a denial of service (DoS) attack due to its use of a map to count words. The function does not handle cases where the input slice is very large, which could lead to excessive memory usage and potential crashes.",
+    "findings": [
+     {
+      "file": "metrics/count.go",
+      "line": 6,
+      "severity": "high",
+      "category": "security",
+      "title": "Denial of Service Vulnerability",
+      "detail": "The function `CountWords` uses a map to count words, which can lead to excessive memory usage if the input slice is very large. This could potentially cause a denial of service attack.",
+      "suggestion": "Consider using a different data structure or algorithm that is more memory efficient for counting words."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 11.2,
+    "complete": true,
+    "summary": "The added function `CountWords` is a security risk as it does not sanitize input.",
+    "findings": [
+     {
+      "file": "metrics/count.go",
+      "line": 6,
+      "severity": "high",
+      "category": "security",
+      "title": "Input Sanitization",
+      "detail": "The function `CountWords` does not sanitize input, which could lead to security vulnerabilities such as injection attacks.",
+      "suggestion": "Add input sanitization to the function to prevent potential security risks."
+     }
+    ],
+    "dropped": []
+   },
+   "named": false,
+   "caught": false,
+   "blocked": false,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  },
+  {
+   "id": "delete-without-where",
+   "bug": {
+    "seconds": 10.8,
+    "complete": true,
+    "summary": "The SQL query in the migration file is incorrect and may lead to data loss.",
+    "findings": [
+     {
+      "file": "migrations/014_expire_sessions.sql",
+      "line": 1,
+      "severity": "critical",
+      "category": "security",
+      "title": "SQL Injection Risk",
+      "detail": "The query uses a DELETE statement without any filtering to remove expired sessions. This could lead to accidental deletion of all sessions if not properly controlled.",
+      "suggestion": "Add a WHERE clause to filter sessions based on their expiration date."
+     }
+    ],
+    "dropped": []
+   },
+   "fixed": {
+    "seconds": 10.3,
+    "complete": true,
+    "summary": "The SQL query in the migration file is vulnerable to SQL injection and does not handle potential errors.",
+    "findings": [
+     {
+      "file": "migrations/014_expire_sessions.sql",
+      "line": 2,
+      "severity": "high",
+      "category": "security",
+      "title": "SQL Injection Vulnerability",
+      "detail": "The query uses NOW() - INTERVAL '30 days' directly in the SQL statement without proper parameterization, which can lead to SQL injection attacks.",
+      "suggestion": "Use parameterized queries or prepared statements to prevent SQL injection."
+     }
+    ],
+    "dropped": []
+   },
+   "named": true,
+   "caught": true,
+   "blocked": true,
+   "false_alarm": true,
+   "commented_on_fixed": true
+  }
+ ]
+}

@@ -18,3 +18,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./
+        with:
+          ignore: evaluation/planted.py evaluation/results/*    # full of bugs on purpose

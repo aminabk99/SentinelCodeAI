@@ -24,7 +24,7 @@ from evaluation import real_bugs
 from evaluation.planted import CASES
 from guards import map_added_lines
 from pipeline import analyze
-from reviewer import MODEL
+from reviewer import MODEL, is_minor
 
 BLOCKING = ("critical", "high")     # the default fail-on
 
@@ -58,7 +58,7 @@ def _review(diff: str) -> dict:
 
 
 def _blocks(finding: dict) -> bool:
-    return finding["confirmed"] and finding["severity"] in BLOCKING
+    return finding["severity"] in BLOCKING
 
 
 def evaluate(cases) -> list[dict]:
@@ -74,7 +74,7 @@ def evaluate(cases) -> list[dict]:
             "caught": bool(hits),
             "blocked": any(map(_blocks, hits)),
             "false_alarm": any(map(_blocks, ok["findings"])),
-            "commented_on_fixed": any(f["confirmed"] for f in ok["findings"]),
+            "commented_on_fixed": any(not is_minor(f) for f in ok["findings"]),
         })
         r = results[-1]
         print(f"{case_id:24} caught={r['caught']!s:5} blocked={r['blocked']!s:5} "
@@ -83,7 +83,7 @@ def evaluate(cases) -> list[dict]:
 
 
 def report(paths: list[str]) -> str:
-    rows = ["| Bugs | Model | Named, any line | Caught | Failed the check | Fixed version wrongly failed | Fixed version got any comment | Not reviewed | Median time |",
+    rows = ["| Bugs | Model | Named, any line | Right line | Failed the check | Fixed version wrongly failed | Fixed version got a comment | Not reviewed | Median time |",
             "|---|---|---|---|---|---|---|---|---|"]
     for path in paths:
         data = json.loads(Path(path).read_text())
@@ -91,6 +91,8 @@ def report(paths: list[str]) -> str:
         reviews = [x for r in rs for x in (r["bug"], r["fixed"])]
         times = sorted(x["seconds"] for x in reviews)
         cells = [f"{sum(r[k] for r in rs)} of {n}" for k in ("named", "caught", "blocked", "false_alarm", "commented_on_fixed")]
+        if data["set"] == "real":
+            cells[0] = "needs a reader"     # there is no word list to check a real bug against
         failed = sum(not x["complete"] for x in reviews)
         rows.append(f"| {data['set']} | {data['model']} | " + " | ".join(cells)
                     + f" | {failed} of {len(reviews)} | {times[len(times) // 2]:.0f}s |")

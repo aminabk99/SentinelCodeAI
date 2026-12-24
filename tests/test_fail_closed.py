@@ -58,6 +58,13 @@ def test_unusable_model_answer_fails_the_check(github, monkeypatch, answer):
     assert "No issues found" not in github["comments"][0]
 
 
+def test_one_unusable_answer_is_retried(github, monkeypatch):
+    answers = iter(['{"summary": "cut of', CLEAN])
+    monkeypatch.setattr(reviewer, "_ask_model", lambda diff: next(answers))
+    _send()
+    assert github["checks"] == ["success"]
+
+
 def test_model_down_fails_the_check(github, monkeypatch):
     def down(*args, **kwargs):
         raise ConnectionError("ollama is not running")
@@ -96,7 +103,7 @@ def test_every_added_line_of_a_long_diff_reaches_the_model(monkeypatch):
     review = reviewer.review_diff(diff)
 
     assert review["complete"] and len(seen) > 1
-    sent = [line for chunk in seen for line in chunk.splitlines() if "+| value_" in line]
+    sent = [line for chunk in map(reviewer.number_lines, seen) for line in chunk.splitlines() if "+| value_" in line]
     assert len(sent) == 2005
     # Also in a continued piece, the model sees the right line number: line N holds value_N.
     assert all(int(line.split()[0]) == int(line.split("_")[1].split()[0]) for line in sent)
