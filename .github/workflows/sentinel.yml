@@ -1,4 +1,6 @@
+# SentinelCodeAI reviews its own pull requests, using the version in the pull request.
 name: SentinelCodeAI
+
 on: pull_request
 
 permissions:
@@ -14,4 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: aminabk99/SentinelCodeAI@v1
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          ignore: evaluation/planted.py evaluation/results/*    # full of bugs on purpose
