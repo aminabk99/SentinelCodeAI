@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: ./
+      - uses: aminabk99/SentinelCodeAI@master
         with:
           ignore: evaluation/planted.py evaluation/results/*    # full of bugs on purpose
