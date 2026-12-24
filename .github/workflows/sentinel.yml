@@ -19,4 +19,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./
         with:
-          ignore: evaluation/planted.py    # full of bugs on purpose
+          ignore: evaluation/planted.py evaluation/results/*    # full of bugs on purpose

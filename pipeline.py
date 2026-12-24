@@ -2,7 +2,7 @@
 """Review one pull request. Shared by the GitHub Action and the webhook server.
 
 fetch diff -> scan for prompt injection -> structured LLM review -> drop
-unanchored findings -> ask about each finding again -> post one summary comment and new inline comments.
+unanchored findings -> post one summary comment and new inline comments.
 """
 
 import logging
@@ -16,7 +16,7 @@ from github_client import (
     upsert_summary_comment,
 )
 from guards import detect_injection, filter_findings
-from reviewer import confirm, is_minor, render_markdown, review_diff, skip_files
+from reviewer import is_minor, render_markdown, review_diff, skip_files
 
 log = logging.getLogger("sentinel")
 
@@ -26,7 +26,7 @@ class Result:
     conclusion: str     # success | neutral | failure
     title: str
     report: str         # the full review, in Markdown
-    findings: list      # confirmed ones only
+    findings: list
 
 
 def analyze(diff: str, ignore: tuple[str, ...] = ()) -> dict:
@@ -37,7 +37,6 @@ def analyze(diff: str, ignore: tuple[str, ...] = ()) -> dict:
     else:
         review = {"summary": "There was nothing to review.", "findings": [], "complete": True}
     kept, dropped = filter_findings(review["findings"], reviewable)
-    kept = [{**f, "confirmed": confirm(f, reviewable)} for f in kept]
     # The scan covers the skipped files too: it costs nothing.
     return {**review, "findings": kept, "dropped": dropped, "skipped": skipped,
             "injections": detect_injection(diff)}
@@ -47,14 +46,11 @@ def review_pull_request(owner: str, repo: str, number: int, head_sha: str, token
                         where: str = "this machine", fail_on: str = "high",
                         ignore: tuple[str, ...] = ()) -> Result:
     review = analyze(get_pr_diff(owner, repo, number, token), ignore)
-    findings = [f for f in review["findings"] if f["confirmed"]]
-    unconfirmed, injections = len(review["findings"]) - len(findings), review["injections"]
-    log.info("PR#%s: %d findings, %d unconfirmed, %d dropped as unanchored, %d injection flags, complete=%s",
-             number, len(findings), unconfirmed, len(review["dropped"]), len(injections), review["complete"])
+    findings, injections = review["findings"], review["injections"]
+    log.info("PR#%s: %d findings, %d dropped as unanchored, %d injection flags, complete=%s",
+             number, len(findings), len(review["dropped"]), len(injections), review["complete"])
 
     conclusion, title = check_conclusion(findings, complete=review["complete"], fail_on=fail_on)
-    if unconfirmed and conclusion == "success":
-        conclusion, title = "neutral", "Only unconfirmed findings"
     if injections and conclusion != "failure":
         conclusion, title = "neutral", "Prompt injection detected: manual review advised"
 
