@@ -8,6 +8,7 @@ comments, severity scoring, and a pass/fail check possible downstream.
 
 import fnmatch
 import json
+import logging
 import os
 import re
 from collections import Counter
@@ -16,6 +17,7 @@ import requests
 from dotenv import load_dotenv
 
 load_dotenv()
+log = logging.getLogger("sentinel.reviewer")
 
 OLLAMA_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5-coder:7b")
@@ -249,7 +251,8 @@ def confirm(finding: dict, diff: str) -> bool:
     try:
         answer = parse_json(_ask_model(code, CONFIRM_SYSTEM, CONFIRM_SCHEMA,
                                        question=CONFIRM_PROMPT.replace("{claim}", claim)))
-    except (requests.RequestException, ValueError):
+    except (requests.RequestException, ValueError) as e:
+        log.warning("Could not double-check a finding, so it stands: %s", e)
         return True
     return answer.get("correct") is not False
 
