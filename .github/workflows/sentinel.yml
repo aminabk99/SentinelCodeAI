@@ -1,0 +1,22 @@
+# SentinelCodeAI reviews its own pull requests, using the version in the pull request.
+name: SentinelCodeAI
+
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: sentinel-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          ignore: evaluation/planted.py evaluation/results/*    # full of bugs on purpose

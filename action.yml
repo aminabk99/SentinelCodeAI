@@ -1,0 +1,49 @@
+name: SentinelCodeAI
+description: Reviews pull requests with an open model that runs inside your own workflow. No API key.
+author: Amina Bilal
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  model:
+    description: Any Ollama model that fits the runner.
+    default: qwen2.5-coder:7b
+  fail-on:
+    description: "Lowest severity that fails the check: critical, high, medium, low, or never. An incomplete review always fails."
+    default: critical
+  ignore:
+    description: Files to leave out, as patterns separated by spaces or new lines. The review lists them.
+    default: ""
+  github-token:
+    description: Token used to read the diff and comment on the pull request.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the model
+      uses: actions/cache@v4
+      with:
+        path: ~/.sentinel/models
+        key: sentinel-${{ runner.os }}-${{ inputs.model }}
+
+    - name: Start Ollama
+      shell: bash
+      env:
+        MODEL: ${{ inputs.model }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/scripts/start_ollama.sh"
+
+    - name: Review the pull request
+      shell: bash
+      env:
+        OLLAMA_MODEL: ${{ inputs.model }}
+        SENTINEL_FAIL_ON: ${{ inputs.fail-on }}
+        SENTINEL_IGNORE: ${{ inputs.ignore }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        python3 -m venv "$RUNNER_TEMP/sentinel"
+        "$RUNNER_TEMP/sentinel/bin/pip" install --quiet -r "$ACTION_PATH/requirements-action.txt"
+        "$RUNNER_TEMP/sentinel/bin/python" "$ACTION_PATH/action.py"
