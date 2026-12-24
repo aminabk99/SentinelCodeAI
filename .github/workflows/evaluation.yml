@@ -1,48 +1,13 @@
 name: Evaluation
-
-# About an hour per job on a free runner, so it only runs by hand or on an eval/ branch.
-on:
-  workflow_dispatch:
-  push:
-    branches: ["eval/**"]
-
-permissions:
-  contents: read
-
+on: {push: {branches: ["eval/**"]}}
+permissions: {contents: read}
 jobs:
-  evaluate:
-    strategy:
-      fail-fast: false
-      matrix:
-        model: ["qwen2.5-coder:3b", "qwen2.5-coder:7b"]
-        set: [planted, real]
+  t:
+    strategy: {fail-fast: false, matrix: {v: [A, B, C]}}
     runs-on: ubuntu-latest
-    timeout-minutes: 340
-    env:
-      OLLAMA_MODEL: ${{ matrix.model }}
-      MODEL: ${{ matrix.model }}
-      OLLAMA_VERSION: "0.40.25"
+    env: {OLLAMA_MODEL: "qwen2.5-coder:7b", MODEL: "qwen2.5-coder:7b", OLLAMA_VERSION: "0.40.25", VARIANT: "${{ matrix.v }}"}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: soarsmu/BugsInPy
-          ref: 11c5f1eea954a42132cfd06bf257766a7963e0fd
-          path: BugsInPy
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: pip install -r requirements-action.txt
-      - uses: actions/cache@v4
-        with:
-          path: ~/.sentinel/models
-          key: sentinel-${{ runner.os }}-${{ matrix.model }}
+      - run: pip install --break-system-packages -r requirements-action.txt
       - run: bash scripts/start_ollama.sh
-      - run: python -m evaluation.run ${{ matrix.set }} --bugsinpy BugsInPy --out results.json
-      - if: always()
-        run: python -m json.tool --compact results.json    # keep the raw answers in the log
-      - run: python -m evaluation.run report results.json >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: results-${{ matrix.set }}-${{ strategy.job-index }}
-          path: results.json
+      - run: python3 -m evaluation.verify_try
