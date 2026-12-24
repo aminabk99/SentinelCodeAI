@@ -58,6 +58,13 @@ def test_unusable_model_answer_fails_the_check(github, monkeypatch, answer):
     assert "No issues found" not in github["comments"][0]
 
 
+def test_one_unusable_answer_is_retried(github, monkeypatch):
+    answers = iter(['{"summary": "cut of', CLEAN])
+    monkeypatch.setattr(reviewer, "_ask_model", lambda diff: next(answers))
+    _send()
+    assert github["checks"] == ["success"]
+
+
 def test_model_down_fails_the_check(github, monkeypatch):
     def down(*args, **kwargs):
         raise ConnectionError("ollama is not running")

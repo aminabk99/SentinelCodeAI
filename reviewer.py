@@ -62,6 +62,7 @@ RESPONSE_SCHEMA = {
         "summary": _TEXT,
         "findings": {
             "type": "array",
+            "maxItems": 8,      # keeps the answer inside num_predict
             "items": {
                 "type": "object",
                 "properties": {
@@ -205,7 +206,10 @@ def review_diff(diff: str) -> dict:
             problems.append(f"{label}not reviewed, because it contains a line that is too long.")
             continue
         try:
-            review = normalize_review(parse_json(_ask_model(chunk)))
+            try:
+                review = normalize_review(parse_json(_ask_model(chunk)))
+            except ValueError:      # an unusable answer, which a second try often fixes
+                review = normalize_review(parse_json(_ask_model(chunk)))
         except Exception as e:
             problems.append(f"{label}{type(e).__name__}: {e}")
             continue
@@ -240,7 +244,7 @@ def _ask_model(diff: str) -> str:
             "truncate": False,
             "shift": False,
             # Ollama's default num_ctx is too small for a full chunk.
-            "options": {"temperature": 0.1, "num_predict": 1200, "num_ctx": 12288},
+            "options": {"temperature": 0.1, "num_predict": 2000, "num_ctx": 12288},
         },
         timeout=1200,
     )

@@ -104,7 +104,7 @@ def fetch_profile(user_id: int) -> dict:
 ''',
             '''    start = (len(items) // page_size) * page_size''',
             '''    start = ((len(items) - 1) // page_size) * page_size''',
-            r"empty|off.by.one|multiple|exact|divisib|last page|full"),
+            r"off.by.one|multiple of|exact|divisib|evenly|full (last )?page"),
     Planted("mutable-default", "events/bus.py", "",
             '''@@
     tags.append(name)
