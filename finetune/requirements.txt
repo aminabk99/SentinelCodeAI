@@ -5,3 +5,4 @@ accelerate==1.16.0
 bitsandbytes==0.51.0
 datasets==5.2.0
 gguf==0.19.0
+sentencepiece==0.2.3       # llama.cpp's converter imports it
