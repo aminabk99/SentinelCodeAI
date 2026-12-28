@@ -11,13 +11,19 @@ permissions:
   contents: read
 
 jobs:
-  look:
+  smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 90
+    env:
+      SMOKE: 1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q -r requirements-action.txt datasets==5.2.0
-      - run: python -m finetune.bugs
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+      - run: bash finetune/job.sh teach out
+      - run: cat out/data/all.jsonl
+      - run: bash finetune/job.sh train out
+      - run: pkill ollama; bash finetune/job.sh evaluate out
+      - run: cat out/adapter/log.json; ls -la out/adapter; python -m evaluation.run report out/results/*.json
