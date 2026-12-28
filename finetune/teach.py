@@ -254,6 +254,7 @@ def main() -> None:
     parser.add_argument("--limit", type=int, help="use only this many real pairs")
     parser.add_argument("--written", type=int, default=15, help="examples per weakness")
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--keep-all", action="store_true", help="for the tiny test run, whose teacher is hopeless")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     deadline = time.time() + args.hours * 3600
@@ -268,7 +269,7 @@ def main() -> None:
     for r in done:
         key = f"{r.get('style', '?')}: {r['dropped'] or 'kept'}"
         reasons[key] = reasons.get(key, 0) + 1
-    kept = [r for r in done if not r["dropped"]]
+    kept = [r for r in done if not r["dropped"] or args.keep_all and "buggy_review" in r]
     train, dev = ([r for r in kept if r["split"] == s] for s in ("train", "dev"))
     rows = examples(train)
     (args.out / "train.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
