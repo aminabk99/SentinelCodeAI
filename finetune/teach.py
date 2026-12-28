@@ -119,7 +119,7 @@ SETTINGS = ["an online shop", "a hospital booking system", "a chat server", "a f
             "a warehouse system", "a travel site"]
 
 LEAK = re.compile(r"\b(the|this|later|actual|proposed) (fix|patch|issue|bug report)\b|\bbug report|\bissue #?\d|\bfixed version"
-                  r"|\bupstream\b|\breported\b|\bTHE (CHANGE|LATER)|\breviewer\b", re.I)
+                  r"|\b(un)?safe version|\bupstream\b|\breported\b|\bTHE (CHANGE|LATER)|\breviewer\b", re.I)
 
 
 def ask(prompt: str, schema: dict, seed: int = 0) -> dict:
@@ -177,6 +177,7 @@ def write(job: tuple) -> dict:
     path = re.sub(r"[^\w./-]", "", a["path"]).lstrip("/") or "app"
     hits = [n for n, l in enumerate(a["unsafe"].splitlines(), 1) if l.strip() and l.strip() == a["bad_line"].strip()]
     dropped = ("wrong line" if len(hits) != 1 else "bad text" if not _good_text(a) else
+               "not a program" if len(a["unsafe"].strip().splitlines()) < 5 or bugs.NOT_CODE.search(path) else
                "same code" if a["unsafe"].strip() == a["safe"].strip() else
                "like the test" if _like_the_test(a["unsafe"] + "\n" + a["safe"]) else None)
     return {"id": f"written-{i}", "repo": "written", "split": "train", "language": language, "style": "written",

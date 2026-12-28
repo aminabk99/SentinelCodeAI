@@ -29,16 +29,21 @@ train)
   data=$(dirname "$(find_in train.jsonl)")
   cards=$(nvidia-smi -L 2>/dev/null | wc -l || true)
   torchrun --nproc_per_node "$((cards > 0 ? cards : 1))" -m finetune.train --data "$data" --out "$OUT/adapter" "${TRAIN[@]}"
-  git clone -q --depth 1 --branch v1.2.0 https://github.com/ggml-org/llama.cpp /tmp/llama.cpp
-  python /tmp/llama.cpp/convert_lora_to_gguf.py --base-model-id "$BASE_MODEL" --outfile "$OUT/adapter/sentinel-lora.gguf" "$OUT/adapter"
   rm -rf "$OUT/adapter/checkpoints"
   ;;
 evaluate)
-  pip install -q -r requirements-action.txt
+  pip install -q -r requirements-action.txt -r finetune/requirements.txt
   MODEL=$BASE bash scripts/start_ollama.sh
   export OLLAMA_MODELS="$HOME/.sentinel/models"
-  printf 'FROM %s\nADAPTER %s\n' "$BASE" "$(find_in sentinel-lora.gguf)" > /tmp/Modelfile
-  "$OLLAMA" create sentinel-reviewer -f /tmp/Modelfile
+  # Ollama no longer loads adapters, so make one model and shrink it the way the original was.
+  python -m finetune.merge "$(dirname "$(find_in adapter_model.safetensors)")" /tmp/merged
+  git clone -q --depth 1 --branch v1.2.0 https://github.com/ggml-org/llama.cpp /tmp/llama.cpp
+  PYTHONPATH=/tmp/llama.cpp/gguf-py python /tmp/llama.cpp/convert_hf_to_gguf.py /tmp/merged --outtype f16 --outfile /tmp/merged.gguf 2>&1 | tail -3
+  rm -rf /tmp/merged ~/.cache/huggingface/hub     # four copies of the model don't fit on the disk
+  { echo "FROM /tmp/merged.gguf"; printf 'TEMPLATE """%s"""\n' "$("$OLLAMA" show --template "$BASE")"; } > /tmp/Modelfile
+  "$OLLAMA" create sentinel-reviewer --quantize q4_K_M -f /tmp/Modelfile 2>/dev/null
+  rm /tmp/merged.gguf
+  "$OLLAMA" show sentinel-reviewer; "$OLLAMA" show "$BASE"
   [ -d /tmp/BugsInPy ] || git clone -q https://github.com/soarsmu/BugsInPy /tmp/BugsInPy
   git -C /tmp/BugsInPy checkout -q 11c5f1eea954a42132cfd06bf257766a7963e0fd
   mkdir -p "$OUT/results"

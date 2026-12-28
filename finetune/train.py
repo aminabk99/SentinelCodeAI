@@ -3,7 +3,7 @@
 The 7 billion weights stay frozen and are held in 4 bits, so they fit on a free
 16 GB graphics card. Next to each big weight matrix W sit two thin ones, A and B,
 and the model computes W x + B(A x). Only A and B are trained: under 1% as many
-numbers, and the result is a small file that is laid over the original model.
+numbers. finetune/merge.py adds BA into W afterwards.
 
 The loss counts only the review, not the prompt, so the model learns to write
 reviews and not to write diffs.
