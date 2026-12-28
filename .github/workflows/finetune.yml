@@ -1,6 +1,10 @@
 name: Fine-tuning
 
-# Runs the step named in finetune/job.env.
+# Runs the step named in finetune/job.env, which looks like this:
+#   JOB=train          smoke (a tiny run of every step, no GPU), teach, train or evaluate
+#   AFTER=teach        earlier steps whose output it needs
+#   SETTINGS=EPOCHS=2  passed on to finetune/job.sh
+#   FETCH=             --fetch-only to collect a run that was already started
 on:
   workflow_dispatch:
   push:
@@ -11,7 +15,21 @@ permissions:
   contents: read
 
 jobs:
+  read:
+    runs-on: ubuntu-latest
+    outputs:
+      job: ${{ steps.read.outputs.JOB }}
+      after: ${{ steps.read.outputs.AFTER }}
+      settings: ${{ steps.read.outputs.SETTINGS }}
+      fetch: ${{ steps.read.outputs.FETCH }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: grep -E '^(JOB|AFTER|SETTINGS|FETCH)=[A-Za-z0-9_=,.-]*$' finetune/job.env >> "$GITHUB_OUTPUT"
+
   smoke:
+    needs: read
+    if: needs.read.outputs.job == 'smoke'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -26,4 +44,30 @@ jobs:
       - run: cat out/data/all.jsonl
       - run: bash finetune/job.sh train out
       - run: pkill ollama; bash finetune/job.sh evaluate out
-      - run: cat out/adapter/log.json; ls -la out/adapter; python -m evaluation.run report out/results/*.json
+
+  kaggle:
+    needs: read
+    if: needs.read.outputs.job != 'smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      JOB: ${{ needs.read.outputs.job }}
+      AFTER: ${{ needs.read.outputs.after }}
+      SETTINGS: ${{ needs.read.outputs.settings }}
+      FETCH: ${{ needs.read.outputs.fetch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q kaggle==2.2.6
+      - env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: python finetune/on_kaggle.py "$JOB" --commit "$GITHUB_SHA" --after "$AFTER" --env "$SETTINGS" --out out $FETCH
+      - if: always()
+        run: find out -type f -size -40M | xargs ls -la; tail -c 20000 out/*.log || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.JOB }}
+          path: out

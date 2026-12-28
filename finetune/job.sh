@@ -54,5 +54,9 @@ evaluate)
       done
     done
   done
+  "$OLLAMA" stop "$BASE"; "$OLLAMA" stop sentinel-reviewer
+  "$OLLAMA" pull "$TEACHER" 2>/dev/null
+  python -m finetune.judge "$OUT"/results/*.json --bugsinpy /tmp/BugsInPy
+  python -m finetune.compare "$OUT"/results/*.json | tee "$OUT/comparison.md"
   ;;
 esac
