@@ -40,9 +40,11 @@ evaluate)
   git clone -q --depth 1 --branch v1.2.0 https://github.com/ggml-org/llama.cpp /tmp/llama.cpp
   PYTHONPATH=/tmp/llama.cpp/gguf-py python /tmp/llama.cpp/convert_hf_to_gguf.py /tmp/merged --outtype f16 --outfile /tmp/merged.gguf 2>&1 | tail -3
   rm -rf /tmp/merged ~/.cache/huggingface/hub     # four copies of the model don't fit on the disk
-  { echo "FROM /tmp/merged.gguf"; printf 'TEMPLATE """%s"""\n' "$("$OLLAMA" show --template "$BASE")"; } > /tmp/Modelfile
-  "$OLLAMA" create sentinel-reviewer --quantize q4_K_M -f /tmp/Modelfile 2>/dev/null
+  lib=$(dirname "$OLLAMA")/../lib/ollama
+  LD_LIBRARY_PATH=$lib "$lib/llama-quantize" /tmp/merged.gguf "$OUT/sentinel-reviewer.gguf" Q4_K_M 2>&1 | tail -2
   rm /tmp/merged.gguf
+  { echo "FROM $OUT/sentinel-reviewer.gguf"; printf 'TEMPLATE """%s"""\n' "$("$OLLAMA" show --template "$BASE")"; } > /tmp/Modelfile
+  "$OLLAMA" create sentinel-reviewer -f /tmp/Modelfile
   "$OLLAMA" show sentinel-reviewer; "$OLLAMA" show "$BASE"
   [ -d /tmp/BugsInPy ] || git clone -q https://github.com/soarsmu/BugsInPy /tmp/BugsInPy
   git -C /tmp/BugsInPy checkout -q 11c5f1eea954a42132cfd06bf257766a7963e0fd
@@ -60,7 +62,7 @@ evaluate)
     done
   done
   "$OLLAMA" stop "$BASE"; "$OLLAMA" stop sentinel-reviewer
-  "$OLLAMA" pull "$TEACHER" 2>/dev/null
+  "$OLLAMA" pull "$TEACHER" 2>&1 | tail -1
   python -m finetune.judge "$OUT"/results/*.json --bugsinpy /tmp/BugsInPy
   python -m finetune.compare "$OUT"/results/*.json | tee "$OUT/comparison.md"
   ;;
