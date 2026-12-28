@@ -1,0 +1,23 @@
+name: Fine-tuning
+
+# Runs the step named in finetune/job.env.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/project-thread-r5htes"]
+    paths: ["finetune/job.env"]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements-action.txt datasets==5.2.0
+      - run: python -m finetune.bugs

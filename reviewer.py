@@ -189,6 +189,11 @@ def number_lines(diff: str) -> str:
     return "\n".join(out)
 
 
+def user_prompt(diff: str) -> str:
+    """What the model is asked. Training (finetune/) uses it too, so the two can't drift apart."""
+    return f"Review this pull request diff:\n\n{number_lines(diff)}"
+
+
 def review_diff(diff: str) -> dict:
     """Review the whole diff: {summary, findings:[...], complete, problems:[...]}.
 
@@ -237,7 +242,7 @@ def _ask_model(diff: str) -> str:
         f"{OLLAMA_URL}/api/generate",
         json={
             "model": MODEL,
-            "prompt": f"Review this pull request diff:\n\n{number_lines(diff)}",
+            "prompt": user_prompt(diff),
             "system": SYSTEM_PROMPT,
             "stream": False,
             "format": RESPONSE_SCHEMA,
