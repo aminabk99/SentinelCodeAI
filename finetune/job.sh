@@ -14,7 +14,7 @@ if [ -n "${SMOKE:-}" ]; then
   BASE=qwen2.5-coder:0.5b REPEATS=1 TEACH=(--limit 12 --written 1 --hours 0.3) TRAIN=(--epochs 1 --batch 4)
 else
   export TEACHER=qwen3-coder:30b BASE_MODEL=Qwen/Qwen2.5-Coder-7B-Instruct
-  BASE=qwen2.5-coder:7b REPEATS=3 TEACH=(--hours "${HOURS:-6}") TRAIN=(--epochs "${EPOCHS:-2}")
+  BASE=qwen2.5-coder:7b REPEATS=3 TEACH=(--hours "${HOURS:-6}" --written "${WRITTEN:-15}") TRAIN=(--epochs "${EPOCHS:-2}")
 fi
 export OLLAMA_NUM_PARALLEL=4 OLLAMA_KEEP_ALIVE=1h
 
