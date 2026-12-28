@@ -38,7 +38,13 @@ def verdict(buggy: str, fixed: str, findings: list[dict]) -> dict:
     if not findings:
         return {"found": False, "comparison": "No comments."}
     comments = "\n".join(f"- line {f['line']}: {f['title']}. {f['detail']} Suggestion: {f['suggestion']}" for f in findings)
-    return ask(PROMPT.format(change=number_lines(buggy), fix=number_lines(fixed), comments=comments), SCHEMA)
+    prompt = PROMPT.format(change=number_lines(buggy), fix=number_lines(fixed), comments=comments)
+    for seed in range(3):
+        try:
+            return ask(prompt, SCHEMA, seed)
+        except ValueError:      # an answer that was cut off
+            pass
+    return {"found": False, "comparison": "The judge gave no usable answer."}
 
 
 def main() -> None:
@@ -58,7 +64,8 @@ def main() -> None:
             for r, v in zip(data["results"], verdicts):
                 r["judge"] = v
         path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
-        print(path.stem, sum(r["judge"]["found"] for r in data["results"]), "of", len(data["results"]), flush=True)
+        print(path.stem, sum(r["judge"]["found"] for r in data["results"]), "of", len(data["results"]),
+              "| unusable verdicts:", sum("no usable" in r["judge"]["comparison"] for r in data["results"]), flush=True)
 
 
 if __name__ == "__main__":

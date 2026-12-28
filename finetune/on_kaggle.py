@@ -63,9 +63,9 @@ def main() -> int:
             last = status
         if status.startswith(SHOWN):
             args.out.mkdir(parents=True, exist_ok=True)
-            page = None
+            page = None         # the finished model (.gguf, 5 GB) stays on Kaggle
             while True:
-                _, page = api.kernels_output(name(args.job), str(args.out), force=True, page_token=page, page_size=200)
+                _, page = api.kernels_output(name(args.job), str(args.out), r".*(?<!\.gguf)$", force=True, page_token=page, page_size=200)
                 if not page:
                     break
             if not status.startswith("complete"):
