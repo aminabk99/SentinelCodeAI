@@ -8,8 +8,10 @@ Every bug is used twice, as the change that adds it and as the change that fixes
 it, and the two are always kept together. A model that learned "code about dates
 is suspicious" instead of the bug itself would get one of the two wrong.
 
-Undoing a fix also has a giveaway: the good code is visible as removed lines.
-Half of the pairs are therefore written as new code, with nothing removed.
+Undoing a fix also has a giveaway: the good code is visible as removed lines, and
+"put back what was removed" is always right. So the teacher only gets to see the
+code as if it were new, with nothing removed, and has to explain the bug itself.
+Two thirds of the training examples look like that too; the rest are edits.
 """
 
 import hashlib
@@ -87,21 +89,19 @@ def as_new_code(diff: str) -> str:
 
 
 def pairs(rows) -> list[dict]:
-    """One dict per usable bug: {id, repo, split, language, style, buggy, fixed, issue}."""
+    """One dict per usable bug. buggy and fixed are written as new code, *_edit as edits."""
     taken, out = Counter(), []
     for row in rows:
         repo = row["repo"]
         if is_test_project(repo) or taken[repo] >= PER_REPO or not (fix := code_only(row["patch"] or "")):
             continue
-        style = "new" if int(hashlib.sha256(row["instance_id"].encode()).hexdigest(), 16) % 2 else "edit"
-        buggy, fixed = reverse(fix), fix
-        if style == "new":
-            buggy, fixed = as_new_code(buggy), as_new_code(fixed)
+        buggy, fixed = as_new_code(reverse(fix)), as_new_code(fix)
         if not any(map_added_lines(buggy).values()):
             continue
         taken[repo] += 1
         out.append({"id": row["instance_id"], "repo": repo, "split": split_of(repo), "language": row.get("language"),
-                    "license": row.get("license"), "style": style, "buggy": buggy, "fixed": fixed,
+                    "license": row.get("license"), "buggy": buggy, "fixed": fixed,
+                    "buggy_edit": reverse(fix), "fixed_edit": fix,
                     "issue": (row.get("problem_statement") or "")[:3000]})
     return out
 
@@ -120,7 +120,7 @@ def load() -> list[dict]:
     print(f"{len(rows)} pull requests", Counter(rows["language"]).most_common())
     fixes = rows.filter(is_bug_fix).shuffle(seed=0)
     found = pairs(fixes)
-    print(f"{len(fixes)} bug fixes, {len(found)} usable", Counter((p["split"], p["style"]) for p in found),
+    print(f"{len(fixes)} bug fixes, {len(found)} usable", Counter(p["split"] for p in found),
           Counter(p["language"] for p in found).most_common())
     return found
 
@@ -133,4 +133,4 @@ if __name__ == "__main__":
         print(json.dumps({k: str(v)[:700] for k, v in row.items()}, indent=1))
     found = load()
     for p in found[:4]:
-        print("=" * 80, p["id"], p["style"], p["buggy"], sep="\n")
+        print("=" * 80, p["id"], p["buggy"], sep="\n")

@@ -38,6 +38,24 @@ def test_new_code_shows_no_removed_lines_and_keeps_line_numbers():
     assert map_added_lines(new) == {"src/x.py": {5, 6, 7}}
 
 
+def test_the_teacher_never_sees_the_removed_good_code(monkeypatch):
+    prompts = []
+
+    def ask(prompt, schema, seed=0):
+        prompts.append(prompt)
+        if schema is teach.GUESS_SCHEMA:
+            return {"guesses": ["one", "two", "three"]}
+        if schema is teach.MATCH_SCHEMA:
+            return {"match": 0}
+        return {"is_bug": True, "line": 6, "severity": "high", "category": "bug", "title": "It is wrong", "reasoning": "",
+                "detail": "It goes wrong.", "suggestion": "Do it right.", "summary": "Bad.", "fixed_summary": "Fine."}
+
+    monkeypatch.setattr(teach, "ask", ask)
+    result = teach.explain(bugs.pairs([_row()])[0])
+    assert "good" in prompts[0] and "good" not in prompts[1]
+    assert result["dropped"] == "can't be seen"
+
+
 def test_several_changes_become_one_review_with_all_their_findings():
     pair = {f"{k}_review": {"summary": k, "findings": [{"file": k}] if k == "buggy" else []} for k in ("buggy", "fixed")}
     pairs = [{**pair, "buggy": FIX.replace("x.py", f"b{n}.py"), "fixed": FIX.replace("x.py", f"f{n}.py")} for n in range(30)]

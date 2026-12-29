@@ -24,6 +24,7 @@ import os
 import random
 import re
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -68,7 +69,7 @@ Answer with one JSON object:
   wording change, a refactoring or a version bump.
 - line: the NUMBER of the added (+) line where the bug is.
 - {severity_guide}
-- category
+- category: performance only if the sole harm is that it is slow; security only if someone could abuse it; otherwise bug.
 - title: the problem in under 12 words.
 - detail: one to three sentences: what goes wrong, and when. Name the actual variables and functions.
 - suggestion: the concrete change to make.
@@ -113,7 +114,7 @@ Answer with one JSON object:
 - safe: the code of the safe version
 - bad_line: the exact line of the unsafe version where the weakness is
 - {severity_guide}
-- category
+- category: performance only if the sole harm is that it is slow; security only if someone could abuse it; otherwise bug.
 - title: the problem in under 12 words.
 - detail: one to three sentences: what an attacker or an unlucky user can cause, and how. Name the actual variables.
 - suggestion: the concrete change to make.
@@ -140,7 +141,7 @@ SETTINGS = ["an online shop", "a hospital booking system", "a chat server", "a f
             "a school portal", "a payment service", "a monitoring agent", "a game backend", "a blog engine",
             "a warehouse system", "a travel site"]
 
-LEAK = re.compile(r"\b(the|this|later|actual|proposed) (fix|patch|issue|bug report)\b|\bbug report|\bissue #?\d|\bfixed version"
+LEAK = re.compile(r"\b(the|this|later|actual|proposed) (fix|patch|bug report)\b|\bbug report|\bissue #?\d|\bfixed version"
                   r"|\b(un)?safe version|\bupstream\b|\b(was|were|been|as) reported\b|\breviewer\b", re.I)
 
 
@@ -151,6 +152,9 @@ def ask(prompt: str, schema: dict, seed: int = 0) -> dict:
                     "num_ctx": 8192, "num_predict": 1800}})
     r.raise_for_status()
     return json.loads(r.json()["response"])
+
+
+ASIDE = re.compile(r",? (similar to|matching|like|as|to match)\b[^.,;]*\bthe (later )?fix\b[^.;]*")     # "..., as done in the fix"
 
 
 def _good_text(a: dict) -> bool:
@@ -176,12 +180,17 @@ def can_be_seen(change: str, a: dict) -> bool:
 
 def explain(pair: dict) -> dict:
     """Add the two reviews to a real pair, or say why it was dropped."""
-    a = ask(EXPLAIN.format(change=number_lines(pair["buggy"]), fix=number_lines(pair["fixed"]),
+    a = ask(EXPLAIN.format(change=number_lines(pair["buggy"]), fix=number_lines(pair["fixed_edit"]),
                            issue=pair["issue"], severity_guide=SEVERITY_GUIDE), EXPLAIN_SCHEMA)
+    a["suggestion"] = ASIDE.sub("", a["suggestion"])
     (path, lines), = map_added_lines(pair["buggy"]).items()
     dropped = ("not a bug" if not a["is_bug"] else "wrong line" if a["line"] not in lines else
                "bad text" if not _good_text(a) else None if can_be_seen(pair["buggy"], a) else "can't be seen")
-    return {**pair, "dropped": dropped, "reasoning": a["reasoning"],
+    edit = zlib.crc32(pair["id"].encode()) % 3 == 0 and a["line"] in map_added_lines(pair["buggy_edit"])[path]
+    old, new = pair.pop("buggy_edit"), pair.pop("fixed_edit")
+    if edit:
+        pair = {**pair, "buggy": old, "fixed": new}
+    return {**pair, "style": "edit" if edit else "new", "dropped": dropped, "reasoning": a["reasoning"],
             "buggy_review": _review(a["summary"], [_finding(path, a["line"], a)]),
             "fixed_review": _review(a["fixed_summary"], [])}
 
