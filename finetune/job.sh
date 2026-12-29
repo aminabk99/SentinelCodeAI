@@ -14,9 +14,9 @@ if [ -n "${SMOKE:-}" ]; then
   BASE=qwen2.5-coder:0.5b REPEATS=1 TEACH=(--limit 4 --written 1 --hours 0.3 --keep-all) TRAIN=(--epochs 0.3 --batch 4)
 else
   export TEACHER=qwen3-coder:30b BASE_MODEL=Qwen/Qwen2.5-Coder-7B-Instruct
-  BASE=qwen2.5-coder:7b REPEATS=3 TEACH=(--hours "${HOURS:-6}" --written "${WRITTEN:-15}") TRAIN=(--epochs "${EPOCHS:-2}")
+  BASE=qwen2.5-coder:7b REPEATS=3 TEACH=(--hours "${HOURS:-6}" --written "${WRITTEN:-15}" --dev "${DEV:-150}") TRAIN=(--epochs "${EPOCHS:-2}")
 fi
-export OLLAMA_NUM_PARALLEL=4 OLLAMA_KEEP_ALIVE=1h
+export OLLAMA_NUM_PARALLEL=6 OLLAMA_KEEP_ALIVE=1h
 
 case $JOB in
 teach)
@@ -55,7 +55,7 @@ evaluate)
         [ -n "${SMOKE:-}" ] && [ "$set" != planted ] && continue
         name="${model//[:.]/-}-${set// --/-}-$i"
         # shellcheck disable=SC2086
-        OLLAMA_MODEL=$model python -m evaluation.run $set --bugsinpy /tmp/BugsInPy --workers 4 --out "$OUT/results/$name.json" > "$OUT/results/$name.log" ||
+        OLLAMA_MODEL=$model python -m evaluation.run $set --bugsinpy /tmp/BugsInPy --workers 6 --out "$OUT/results/$name.json" > "$OUT/results/$name.log" ||
           { cat "$OUT/results/$name.log"; exit 1; }
         tail -1 "$OUT/results/$name.log"
       done

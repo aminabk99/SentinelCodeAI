@@ -2,9 +2,12 @@
 
 A bigger open model (the teacher, qwen3-coder:30b) gets what a reviewer never
 has: the real fix and the bug report. With the answer in hand it explains the
-bug the way a reviewer should have. It also says whether the bug can be worked
-out from the change alone. If not, the example is thrown away, because it would
-only teach the small model to guess.
+bug the way a reviewer should have.
+
+Many real bugs can't be seen in the change alone, and training on those would
+only teach the small model to guess. Asked directly, a teacher who knows the
+answer finds nearly every bug obvious. So it first gets three guesses without
+the answer, and a bug it doesn't guess is thrown away.
 
 Real pull requests hold few security holes, so the teacher also writes small
 examples for common weaknesses, each with a safe version.
@@ -63,8 +66,6 @@ Answer with one JSON object:
 - reasoning: compare the change with the fix. What exactly goes wrong, for which input or in which situation?
 - is_bug: true if the change makes the program do something wrong. False if the fix is really a new feature, an API or
   wording change, a refactoring or a version bump.
-- can_be_seen: true only if a careful reviewer who sees nothing but THE CHANGE could work this bug out. False if it takes
-  facts that are not in the change, such as how other files behave or what the project decided it wants.
 - line: the NUMBER of the added (+) line where the bug is.
 - {severity_guide}
 - category
@@ -72,13 +73,33 @@ Answer with one JSON object:
 - detail: one to three sentences: what goes wrong, and when. Name the actual variables and functions.
 - suggestion: the concrete change to make.
 - summary: one or two sentences: what the change does, and that it has this problem.
-- fixed_summary: one sentence that says what THE LATER FIX does, as a neutral description of a change without problems.
+- fixed_summary: one sentence that says what the code in THE LATER FIX does, starting with "This change". Describe it as an
+  ordinary change: no "fix", "correct", "restore" or "now".
 
 In title, detail, suggestion and summary, write as a reviewer who has seen only THE CHANGE. Never mention a fix, an
 issue, a bug report, a test or a user who reported something."""
 
-EXPLAIN_SCHEMA = _object(reasoning=TEXT, is_bug=YES_NO, can_be_seen=YES_NO, line={"type": "integer"}, **FINDING,
+EXPLAIN_SCHEMA = _object(reasoning=TEXT, is_bug=YES_NO, line={"type": "integer"}, **FINDING,
                          fixed_summary=TEXT)
+
+GUESS = """Here is a change from a pull request. Each line is "NUMBER MARK| code". + is an added line, - a removed line,
+blank is context.
+{change}
+
+Suppose it contains a bug. Give your three best guesses, most likely first. Each is one sentence that names the line and
+says exactly what goes wrong."""
+
+GUESS_SCHEMA = _object(guesses={"type": "array", "items": TEXT, "minItems": 3, "maxItems": 3})
+
+MATCH = """The real bug in a piece of code: {bug}
+
+Three guesses:
+{guesses}
+
+Which guess describes that same defect, with the same cause? Answer with its number, or 0 if none does. A guess about the
+same line but another problem doesn't count."""
+
+MATCH_SCHEMA = _object(match={"type": "integer", "enum": [0, 1, 2, 3]})
 
 WRITE = """Write one realistic piece of {language} code from {setting}, in two versions that differ only where needed.
 The unsafe version has this weakness: {weakness}. The safe version does the same job without it.
@@ -97,7 +118,8 @@ Answer with one JSON object:
 - detail: one to three sentences: what an attacker or an unlucky user can cause, and how. Name the actual variables.
 - suggestion: the concrete change to make.
 - summary: one or two sentences: what the code does, and that it has this problem.
-- safe_summary: one sentence that describes the safe version neutrally."""
+- safe_summary: one sentence that says what the code does, starting with "This change". Don't mention safety.
+In detail, suggestion and summary, never mention that there are two versions."""
 
 WRITE_SCHEMA = _object(path=TEXT, unsafe=TEXT, safe=TEXT, bad_line=TEXT, **FINDING, safe_summary=TEXT)
 
@@ -119,7 +141,7 @@ SETTINGS = ["an online shop", "a hospital booking system", "a chat server", "a f
             "a warehouse system", "a travel site"]
 
 LEAK = re.compile(r"\b(the|this|later|actual|proposed) (fix|patch|issue|bug report)\b|\bbug report|\bissue #?\d|\bfixed version"
-                  r"|\b(un)?safe version|\bupstream\b|\breported\b|\bTHE (CHANGE|LATER)|\breviewer\b", re.I)
+                  r"|\b(un)?safe version|\bupstream\b|\b(was|were|been|as) reported\b|\breviewer\b", re.I)
 
 
 def ask(prompt: str, schema: dict, seed: int = 0) -> dict:
@@ -145,13 +167,20 @@ def _finding(path: str, line: int, a: dict) -> dict:
     return {"file": path, "line": line, **{k: a[k].strip() for k in ("severity", "category", "title", "detail", "suggestion")}}
 
 
+def can_be_seen(change: str, a: dict) -> bool:
+    """Does the teacher find the bug when it isn't told the answer?"""
+    guesses = ask(GUESS.format(change=number_lines(change)), GUESS_SCHEMA)["guesses"]
+    listed = "\n".join(f"{n}. {g}" for n, g in enumerate(guesses, 1))
+    return ask(MATCH.format(bug=f"{a['title']}. {a['detail']}", guesses=listed), MATCH_SCHEMA)["match"] > 0
+
+
 def explain(pair: dict) -> dict:
     """Add the two reviews to a real pair, or say why it was dropped."""
     a = ask(EXPLAIN.format(change=number_lines(pair["buggy"]), fix=number_lines(pair["fixed"]),
                            issue=pair["issue"], severity_guide=SEVERITY_GUIDE), EXPLAIN_SCHEMA)
     (path, lines), = map_added_lines(pair["buggy"]).items()
-    dropped = ("not a bug" if not a["is_bug"] else "can't be seen" if not a["can_be_seen"] else
-               "wrong line" if a["line"] not in lines else "bad text" if not _good_text(a) else None)
+    dropped = ("not a bug" if not a["is_bug"] else "wrong line" if a["line"] not in lines else
+               "bad text" if not _good_text(a) else None if can_be_seen(pair["buggy"], a) else "can't be seen")
     return {**pair, "dropped": dropped, "reasoning": a["reasoning"],
             "buggy_review": _review(a["summary"], [_finding(path, a["line"], a)]),
             "fixed_review": _review(a["fixed_summary"], [])}
@@ -253,14 +282,16 @@ def main() -> None:
     parser.add_argument("--hours", type=float, default=5)
     parser.add_argument("--limit", type=int, help="use only this many real pairs")
     parser.add_argument("--written", type=int, default=15, help="examples per weakness")
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--dev", type=int, default=150, help="real pairs to try for the dev set")
     parser.add_argument("--keep-all", action="store_true", help="for the tiny test run, whose teacher is hopeless")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     deadline = time.time() + args.hours * 3600
 
     real = bugs.load()
-    real.sort(key=lambda p: p["split"])         # "dev" first, so that a run cut short still has it all
+    dev = [p for p in real if p["split"] == "dev"][:args.dev]   # first, so that a run cut short still has it all
+    real = dev + [p for p in real if p["split"] == "train"]
     with open(args.out / "all.jsonl", "w") as log:
         done = run(write, writing_jobs(args.written), deadline, log, args.workers)
         done += run(explain, real[:args.limit], deadline, log, args.workers)
