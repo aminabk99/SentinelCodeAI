@@ -34,8 +34,13 @@ def encode(messages: list[dict], tokenizer) -> dict:
     return {"input_ids": p + a, "labels": [IGNORE] * len(p) + a}
 
 
+def read_jsonl(path: Path) -> list[dict]:
+    """Not splitlines(), which also breaks at rare characters that real code contains."""
+    return [json.loads(line) for line in path.read_text().split("\n") if line]
+
+
 def load_rows(path: Path, tokenizer) -> list[dict]:
-    rows = [encode(json.loads(l)["messages"], tokenizer) for l in path.read_text().splitlines()]
+    rows = [encode(row["messages"], tokenizer) for row in read_jsonl(path)]
     kept = [r for r in rows if len(r["input_ids"]) <= MAX_TOKENS]
     print(f"{path.name}: {len(kept)} examples, {len(rows) - len(kept)} too long, "
           f"{sum(len(r['input_ids']) for r in kept) / max(len(kept), 1):.0f} tokens on average")
@@ -44,8 +49,7 @@ def load_rows(path: Path, tokenizer) -> list[dict]:
 
 def dev_rows(path: Path, tokenizer) -> list[dict]:
     from finetune.teach import chat
-    pairs = [json.loads(l) for l in path.read_text().splitlines()]
-    rows = [encode(chat(p[k], p[f"{k}_review"])["messages"], tokenizer) for p in pairs for k in ("buggy", "fixed")]
+    rows = [encode(chat(p[k], p[f"{k}_review"])["messages"], tokenizer) for p in read_jsonl(path) for k in ("buggy", "fixed")]
     return [r for r in rows if len(r["input_ids"]) <= MAX_TOKENS]
 
 
