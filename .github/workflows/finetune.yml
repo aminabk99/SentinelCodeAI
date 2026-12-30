@@ -68,6 +68,10 @@ jobs:
         run: python finetune/on_kaggle.py "$JOB" --commit "$GITHUB_SHA" --after "$AFTER" --env "$SETTINGS" --out out $FETCH
       - if: always()
         run: find out -type f -size -40M | xargs ls -la; tail -c 20000 out/*.log || true; find out -name all.jsonl -exec shuf -n 60 {} + || true
+      - if: always()    # the full answers, packed to fit in the log
+        run: |
+          cat out/comparison.md || true
+          find out -name '*.json' -size -5M ! -name 'tokenizer*' -print0 | tar cz --null -T - | base64 -w 2000 | sed 's/^/PACK:/' || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
