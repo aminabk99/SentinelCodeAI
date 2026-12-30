@@ -62,6 +62,26 @@ def collate(pad: int):
     return pad_batch
 
 
+class ReviewTrainer(Trainer):
+    """Scores the 152,000 possible next words only where a word of the review comes next.
+
+    Doing it for the whole prompt too, which the loss ignores, runs out of memory.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.model_accepts_loss_kwargs = False      # the loss below is a plain average per example
+
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        labels = inputs["labels"][0]                # one example at a time
+        next_word = labels.roll(-1)
+        next_word[-1] = IGNORE
+        spots = (next_word != IGNORE).nonzero().squeeze(1)
+        out = model(input_ids=inputs["input_ids"], attention_mask=inputs["attention_mask"], logits_to_keep=spots)
+        loss = torch.nn.functional.cross_entropy(out.logits[0].float(), next_word[spots])
+        return (loss, out) if return_outputs else loss
+
+
 def load_model(rank: int):
     gpu = torch.cuda.is_available()
     four_bit = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
@@ -93,7 +113,7 @@ def main() -> None:
     model.print_trainable_parameters()
     gpu, cards = torch.cuda.is_available(), int(os.getenv("WORLD_SIZE", 1))
     steps = math.ceil(len(train) * args.epochs / args.batch)
-    trainer = Trainer(
+    trainer = ReviewTrainer(
         model=model, train_dataset=train, eval_dataset=dev, data_collator=collate(tokenizer.pad_token_id),
         args=TrainingArguments(
             output_dir=str(args.out / "checkpoints"), num_train_epochs=args.epochs, learning_rate=args.lr,

@@ -28,6 +28,7 @@ train)
   pip install -q -r requirements-action.txt -r finetune/requirements.txt
   data=$(dirname "$(find_in train.jsonl)")
   cards=$(nvidia-smi -L 2>/dev/null | wc -l || true)
+  export PYTORCH_ALLOC_CONF=expandable_segments:True
   torchrun --nproc_per_node "$((cards > 0 ? cards : 1))" -m finetune.train --data "$data" --out "$OUT/adapter" "${TRAIN[@]}"
   rm -rf "$OUT/adapter/checkpoints"
   ;;
