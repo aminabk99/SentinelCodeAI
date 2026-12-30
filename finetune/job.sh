@@ -67,4 +67,20 @@ evaluate)
   python -m finetune.judge "$OUT"/results/*.json --bugsinpy /tmp/BugsInPy
   python -m finetune.compare "$OUT"/results/*.json | tee "$OUT/comparison.md"
   ;;
+diagnose)
+  pip install -q -r requirements-action.txt
+  MODEL=$BASE bash scripts/start_ollama.sh
+  { echo "FROM $(find_in sentinel-reviewer.gguf)"; printf 'TEMPLATE """%s"""\n' "$("$OLLAMA" show --template "$BASE")"; } > /tmp/Modelfile
+  "$OLLAMA" create sentinel-reviewer -f /tmp/Modelfile 2>/dev/null
+  git clone -q https://github.com/soarsmu/BugsInPy /tmp/BugsInPy
+  git -C /tmp/BugsInPy checkout -q 11c5f1eea954a42132cfd06bf257766a7963e0fd
+  mkdir -p "$OUT/judged"
+  python -m finetune.diagnose --bugsinpy /tmp/BugsInPy --out "$OUT/diagnosis.json" sentinel-reviewer:4 "$BASE:3" "$BASE:2:think"
+  "$OLLAMA" stop "$BASE"; "$OLLAMA" stop sentinel-reviewer
+  "$OLLAMA" pull "$TEACHER" 2>&1 | tail -1
+  cp evaluation/results/real-7b.json "$OUT/judged/published.json"
+  find "$IN" \( -name 'qwen*-fresh-1.json' -o -name 'sentinel*-fresh-1.json' \) -exec cp {} "$OUT/judged/" \;
+  python -m finetune.judge "$OUT"/judged/*.json --bugsinpy /tmp/BugsInPy
+  python -m finetune.diagnose --bugsinpy /tmp/BugsInPy --out "$OUT/diagnosis-teacher.json" "$TEACHER:1" "$TEACHER:1:think"
+  ;;
 esac

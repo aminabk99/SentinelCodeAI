@@ -16,32 +16,42 @@ from evaluation.run import planted_cases, real_cases
 from finetune.teach import TEXT, YES_NO, _object, ask
 from reviewer import number_lines
 
-PROMPT = """A change added a bug. Decide whether a reviewer's comments found it.
+BUG = """A change added a bug, and a later fix removed it.
 
 THE CHANGE. + is an added line, - a removed line.
 {change}
 
-THE FIX that was made later
+THE FIX
 {fix}
 
-THE COMMENTS
+Going by the fix, say in one or two sentences what the bug is: what goes wrong, and because of which code."""
+BUG_SCHEMA = _object(real_bug=TEXT)
+
+FOUND = """A code change has this bug:
+{bug}
+
+A reviewer who didn't know that left these comments on the change:
 {comments}
 
-First say in one or two sentences what the real bug is, going by the fix. Then compare the comments with it.
-found is true only if at least one comment describes that same defect, so that a developer who reads it would know what
-goes wrong. It is false if the comments are vague ("may cause errors"), are about something else, only ask for tests,
-documentation or style, only say that code was changed or removed, or get the defect backwards."""
-SCHEMA = _object(real_bug=TEXT, comparison=TEXT, found=YES_NO)
+Does a comment describe this bug, so that a developer who reads it would know what goes wrong and why? Be strict. These
+don't count: a comment about something else in the same code, one that is vague ("may cause unexpected behavior"), one
+that only says code was changed, removed or is redundant, and one that gets the problem backwards.
+
+First compare each comment with the bug in one sentence. Then give the number of the comment that describes it, or 0."""
 
 
 def verdict(buggy: str, fixed: str, findings: list[dict]) -> dict:
+    """The judge settles what the bug is before it sees any comment, or the comments talk it into agreeing."""
     if not findings:
         return {"found": False, "comparison": "No comments."}
-    comments = "\n".join(f"- line {f['line']}: {f['title']}. {f['detail']} Suggestion: {f['suggestion']}" for f in findings)
-    prompt = PROMPT.format(change=number_lines(buggy), fix=number_lines(fixed), comments=comments)
+    comments = "\n".join(f"{n}. (line {f['line']}) {f['title']}. {f['detail']} Suggestion: {f['suggestion']}"
+                         for n, f in enumerate(findings, 1))
+    schema = _object(comparison=TEXT, number={"type": "integer", "enum": list(range(len(findings) + 1))})
     for seed in range(3):
         try:
-            return ask(prompt, SCHEMA, seed)
+            bug = ask(BUG.format(change=number_lines(buggy), fix=number_lines(fixed)), BUG_SCHEMA, seed)["real_bug"]
+            a = ask(FOUND.format(bug=bug, comments=comments), schema, seed)
+            return {"found": a["number"] > 0, "real_bug": bug, "comparison": a["comparison"]}
         except ValueError:      # an answer that was cut off
             pass
     return {"found": False, "comparison": "The judge gave no usable answer."}

@@ -27,7 +27,7 @@ SHOWN = ("complete", "error", "cancel")
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("job", choices=("teach", "train", "evaluate"))
+    parser.add_argument("job", choices=("teach", "train", "evaluate", "diagnose"))
     parser.add_argument("--commit", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--after", default="", help="earlier steps, separated by commas")

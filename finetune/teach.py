@@ -148,7 +148,7 @@ LEAK = re.compile(r"\b(the|this|later|actual|proposed) (fix|patch|bug report)\b|
 def ask(prompt: str, schema: dict, seed: int = 0) -> dict:
     r = requests.post(f"{OLLAMA_URL}/api/generate", timeout=900, json={
         "model": TEACHER, "prompt": prompt, "stream": False, "format": schema,
-        "options": {"temperature": 0.3 if schema is EXPLAIN_SCHEMA else 0.9, "seed": seed,
+        "options": {"temperature": 0.9 if schema is WRITE_SCHEMA else 0.3, "seed": seed,
                     "num_ctx": 8192, "num_predict": 1800}})
     r.raise_for_status()
     return json.loads(r.json()["response"])
