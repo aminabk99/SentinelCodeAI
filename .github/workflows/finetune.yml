@@ -65,7 +65,7 @@ jobs:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: python finetune/on_kaggle.py "$JOB" --commit "$GITHUB_SHA" --after "$AFTER" --env "$SETTINGS" --out out $FETCH
       - if: always()
-        run: find out -type f -size -40M | xargs ls -la; tail -c 20000 out/*.log || true; find out -name all.jsonl -size -3M -exec cat {} +
+        run: find out -type f -size -40M | xargs ls -la; tail -c 20000 out/*.log || true; find out -name all.jsonl -exec shuf -n 60 {} +
       - if: always()
         uses: actions/upload-artifact@v4
         with:
