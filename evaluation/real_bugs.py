@@ -58,12 +58,17 @@ def _usable(patch: str) -> bool:
     return patch.count("diff --git ") == 1 and len(body) <= MAX_CHANGED and bool(code)
 
 
-def load(root: Path):
-    """Yield (id, diff that adds the bug, diff that fixes it)."""
+def load(root: Path, first: int = 0, last: int = PER_PROJECT):
+    """Yield (id, diff that adds the bug, diff that fixes it).
+
+    first and last pick other bugs by the same rule: 2 and 10 give each
+    project's third to tenth usable bug.
+    """
     for project in sorted((root / "projects").iterdir(), key=lambda p: p.name.lower()):
         taken = 0
         for bug in sorted((project / "bugs").glob("[0-9]*"), key=lambda p: int(p.name)):
             patch = (bug / "bug_patch.txt").read_text(encoding="utf-8", errors="replace")
-            if taken < PER_PROJECT and _usable(patch):
+            if taken < last and _usable(patch):
                 taken += 1
-                yield f"{project.name}-{bug.name}", reverse(patch), patch
+                if taken > first:
+                    yield f"{project.name}-{bug.name}", reverse(patch), patch

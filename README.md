@@ -80,6 +80,8 @@ How to read these numbers: the real bugs come from [BugsInPy](https://github.com
 
 Asking the model to double-check each finding was tried too. That removed 3 of 10 false alarms but also 6 of 28 correct blocks, so it was left out.
 
+So was [training the model on 4,842 example reviews](docs/finetuning.md) made from real bug fixes. On 99 new bugs, comments on correct code fell from 48% to 8%, but comments on buggy code fell from 72% to 30%. The original model stayed.
+
 ## How it works
 
 1. The job fetches the diff through the GitHub API. It never checks out or runs code from the pull request.
@@ -115,7 +117,7 @@ python -m evaluation.run planted --out results.json    # needs Ollama
 | `github_client.py` | Diff, comments and check runs |
 | `evaluation/` | The accuracy tests and their results |
 
-`finetune/` and `streaming/` are [separate experiments](docs/experiments.md) that the reviewer doesn't use.
+`finetune/` ([results](docs/finetuning.md)) and `streaming/` are [separate experiments](docs/experiments.md) that the reviewer doesn't use.
 
 ## License
 

@@ -1,0 +1,67 @@
+name: Fine-tuning
+
+# One step of docs/finetuning.md, on a free Kaggle GPU. Start it from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "smoke is a tiny run of every step without a GPU"
+        type: choice
+        options: [smoke, teach, train, evaluate, diagnose]
+        default: smoke
+      after:
+        description: "Earlier step whose output it needs: teach for train, train for evaluate, evaluate for diagnose"
+        default: ""
+      settings:
+        description: "For example EPOCHS=1 or HOURS=0.5,WRITTEN=1"
+        default: ""
+      fetch_only:
+        description: "Don't start it, only collect a run that was already started"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: inputs.job == 'smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SMOKE: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+      - run: bash finetune/job.sh teach out
+      - run: bash finetune/job.sh train out
+      - run: pkill ollama; bash finetune/job.sh evaluate out
+
+  kaggle:
+    if: inputs.job != 'smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      JOB: ${{ inputs.job }}
+      AFTER: ${{ inputs.after }}
+      SETTINGS: ${{ inputs.settings }}
+      FETCH: ${{ inputs.fetch_only && '--fetch-only' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q kaggle==2.2.6
+      - env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: python finetune/on_kaggle.py "$JOB" --commit "$GITHUB_SHA" --after "$AFTER" --env "$SETTINGS" --out out $FETCH
+      - if: always()
+        run: tail -c 20000 out/*.log || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.job }}
+          path: out
