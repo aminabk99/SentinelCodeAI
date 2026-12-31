@@ -2,75 +2,9 @@
 
 Side projects that live in this repository. The reviewer does not use either of them.
 
-## Fine-Tuning with LoRA & DPO (alternative track)
+## Fine-tuning
 
-**In the shipped bot, output structure is enforced at inference by Ollama's `format="json"`, and hallucinations are caught by the line-anchoring guard — not by fine-tuning.** This section is a separate, self-contained experiment: *can a tiny model be taught the review format directly, so a small local model produces clean structured reviews without constrained decoding?* It's here as a learning exercise and portfolio piece, not a dependency of the running service.
-
-The base `tinyllama` model frequently skips sections, hallucinates bugs on clean diffs, or outputs unstructured prose — which makes structured review a clean LoRA SFT + DPO target.
-
-### What's in `finetune/`
-
-| File | Purpose |
-|------|---------|
-| `config.py` | Base model (TinyLlama), LoRA rank/alpha, training args (max_seq_length=1024) |
-| `data/generate_sft.py` | 40 (diff → correct review) pairs across 7 categories |
-| `data/generate_dpo.py` | 40 preference pairs covering 4 failure modes |
-| `train_sft.py` | LoRA SFT — teaches the 5-section output format |
-| `train_dpo.py` | DPO from SFT checkpoint — reinforces "None found." and no hallucination |
-| `eval.py` | Measures section compliance, none-found rate, hallucination on clean diffs |
-
-### Dataset
-
-**SFT — 40 examples:**
-
-| Category | Count |
-|----------|-------|
-| SQL injection | 5 |
-| Hardcoded secrets | 5 |
-| Logic / off-by-one errors | 8 |
-| Performance issues | 5 |
-| Security (non-SQL) | 5 |
-| Clean code ("None found." in most sections) | 7 |
-| Multi-issue diffs | 5 |
-
-**DPO — 40 preference pairs (chosen vs. rejected):**
-
-| Failure mode in rejected | Count |
-|--------------------------|-------|
-| Missing sections (only reports one section, skips rest) | 10 |
-| Hallucinated issues (flags bugs not in the diff) | 10 |
-| Wrong format (plain prose, no headers) | 10 |
-| Skips "None found." (leaves sections blank) | 10 |
-
-### Quick start
-
-```bash
-# Install fine-tuning deps
-pip install torch transformers peft trl datasets accelerate
-
-# Generate datasets
-python -m finetune.data.generate_sft
-python -m finetune.data.generate_dpo
-
-# Train
-python -m finetune.train_sft    # ~25 min on GPU
-python -m finetune.train_dpo    # ~15 min on GPU
-
-# Evaluate
-python -m finetune.eval --adapter both
-```
-
-### How it's evaluated
-
-`finetune/eval.py` runs the base model and the fine-tuned adapter on the same diffs and reports:
-
-| Metric | Meaning |
-|--------|---------|
-| Section compliance | fraction of responses containing all required sections |
-| None-found rate | fraction of empty sections correctly marked "None found." rather than left blank |
-| Hallucination on clean diffs | how often the model flags bugs on correct code |
-
-> **No results are checked into this repo.** Training an adapter needs a GPU, and no adapter or eval run is committed here, so I'm not quoting before/after numbers I haven't produced — run `python -m finetune.eval --adapter both` on your own hardware to generate real figures. The dataset counts above (40 SFT, 40 DPO) are real and reproducible via the generator scripts.
+Training the reviewer's model on real bug fixes made it quieter but not better at finding bugs. Method, results and limits: [Can fine-tuning make the reviewer better?](finetuning.md)
 
 ---
 

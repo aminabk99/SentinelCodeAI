@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One step of the fine-tuning, on a Kaggle GPU or, with SMOKE=1, a tiny version on any machine.
-#   bash finetune/job.sh teach|train|evaluate OUT [folder with the earlier steps' output]
+#   bash finetune/job.sh teach|train|evaluate|diagnose OUT [folder with the earlier steps' output]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 JOB=$1 OUT=$(realpath -m "$2") IN=$(realpath -m "${3:-$2}")

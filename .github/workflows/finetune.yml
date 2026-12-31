@@ -1,36 +1,31 @@
 name: Fine-tuning
 
-# Runs the step named in finetune/job.env, which looks like this:
-#   JOB=train          smoke (a tiny run of every step, no GPU), teach, train or evaluate
-#   AFTER=teach        earlier steps whose output it needs
-#   SETTINGS=EPOCHS=2  passed on to finetune/job.sh
-#   FETCH=             --fetch-only to collect a run that was already started
+# One step of docs/finetuning.md, on a free Kaggle GPU. Start it from the Actions tab.
 on:
   workflow_dispatch:
-  push:
-    branches: ["claude/project-thread-r5htes"]
-    paths: ["finetune/job.env"]
+    inputs:
+      job:
+        description: "smoke is a tiny run of every step without a GPU"
+        type: choice
+        options: [smoke, teach, train, evaluate, diagnose]
+        default: smoke
+      after:
+        description: "Earlier step whose output it needs: teach for train, train for evaluate, evaluate for diagnose"
+        default: ""
+      settings:
+        description: "For example EPOCHS=1 or HOURS=0.5,WRITTEN=1"
+        default: ""
+      fetch_only:
+        description: "Don't start it, only collect a run that was already started"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  read:
-    runs-on: ubuntu-latest
-    outputs:
-      job: ${{ steps.read.outputs.JOB }}
-      after: ${{ steps.read.outputs.AFTER }}
-      settings: ${{ steps.read.outputs.SETTINGS }}
-      fetch: ${{ steps.read.outputs.FETCH }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: read
-        run: grep -E '^(JOB|AFTER|SETTINGS|FETCH)=[A-Za-z0-9_=,.-]*$' finetune/job.env >> "$GITHUB_OUTPUT"
-
   smoke:
-    needs: read
-    continue-on-error: true     # a failed experiment shows on the job, but doesn't send an email
-    if: needs.read.outputs.job == 'smoke'
+    if: inputs.job == 'smoke'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -42,21 +37,18 @@ jobs:
           python-version: "3.12"
       - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu
       - run: bash finetune/job.sh teach out
-      - run: cat out/data/all.jsonl
       - run: bash finetune/job.sh train out
       - run: pkill ollama; bash finetune/job.sh evaluate out
 
   kaggle:
-    needs: read
-    continue-on-error: true     # a failed experiment shows on the job, but doesn't send an email
-    if: needs.read.outputs.job != 'smoke'
+    if: inputs.job != 'smoke'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
-      JOB: ${{ needs.read.outputs.job }}
-      AFTER: ${{ needs.read.outputs.after }}
-      SETTINGS: ${{ needs.read.outputs.settings }}
-      FETCH: ${{ needs.read.outputs.fetch }}
+      JOB: ${{ inputs.job }}
+      AFTER: ${{ inputs.after }}
+      SETTINGS: ${{ inputs.settings }}
+      FETCH: ${{ inputs.fetch_only && '--fetch-only' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,13 +59,9 @@ jobs:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: python finetune/on_kaggle.py "$JOB" --commit "$GITHUB_SHA" --after "$AFTER" --env "$SETTINGS" --out out $FETCH
       - if: always()
-        run: find out -type f -size -40M | xargs ls -la; tail -c 20000 out/*.log || true; find out -name all.jsonl -exec shuf -n 60 {} + || true
-      - if: always()    # the full answers, packed to fit in the log
-        run: |
-          cat out/comparison.md || true
-          find out -name '*.json' -size -5M ! -name 'tokenizer*' -print0 | tar cz --null -T - | base64 -w 2000 | sed 's/^/PACK:/' || true
+        run: tail -c 20000 out/*.log || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.JOB }}
+          name: ${{ inputs.job }}
           path: out
